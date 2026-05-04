@@ -75,10 +75,14 @@
 ?
 \end{frame}
 
-\section{Formal Verification Plan}
+\section{Plan for Formalization and Verification in Why3}
 
-\begin{frame}{Formal Verification Plan}
-?
+\begin{frame}{Plan for Formalization and Verification in Why3}
+\begin{itemize}
+    \item \textbf{Refinement-based approach}: We will start with a high-level specification of leader election (from the lecture) and refine it step by step to derive the \textbf{Raft leader election protocol}, which we will then verify.
+    \item \textbf{Proof of properties}: We will focus on proving key properties of the leader election protocol, such as safety (only one leader is elected) and liveness (a leader is eventually elected), among others.
+    \item \textbf{Use of Why3}: We will use the Why3 platform to write our specifications and proofs, as it is the tool used in the course.
+\end{itemize}
 \end{frame}
 
 \frame{\titlepage}
