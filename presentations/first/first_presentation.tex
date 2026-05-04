@@ -31,7 +31,7 @@
 \tableofcontents
 \end{frame}
 
-\section{Overview of the Raft Consensus Algorithm}
+\section{The Raft Consensus Algorithm}
 
 \begin{frame}{The Raft Consensus Algorithm}
 \begin{columns}
@@ -45,7 +45,6 @@
 \column{0.25\textwidth}
 \begin{figure}
     \includegraphics[width=1\textwidth]{figures/distributed_system.png}
-    \caption{Distributed system.}
 \end{figure}
 \end{columns}
 \end{frame}
@@ -71,17 +70,36 @@
 
 \end{frame}
 
+\section{Raft Leader Election Protocol}
 \begin{frame}{How Raft Works}
 ?
 \end{frame}
 
 \section{Plan for Formalization and Verification in Why3}
 
-\begin{frame}{Plan for Formalization and Verification in Why3}
+\begin{frame}{Refinement-Based Approach}
+\begin{columns}
+\column{0.75\textwidth}
+    The plan is to formally specify and verify the \textbf{Raft leader election protocol} using \textbf{Why3}, the tool used in this course. Pointing out the key steps:\\[1em]
 \begin{itemize}
     \item \textbf{Refinement-based approach}: We will start with a high-level specification of leader election (from the lecture) and refine it step by step to derive the \textbf{Raft leader election protocol}, which we will then verify.
-    \item \textbf{Proof of properties}: We will focus on proving key properties of the leader election protocol, such as safety (only one leader is elected) and liveness (a leader is eventually elected), among others.
-    \item \textbf{Use of Why3}: We will use the Why3 platform to write our specifications and proofs, as it is the tool used in the course.
+\end{itemize}
+\column{0.25\textwidth}
+\begin{figure}
+    \includegraphics[width=1\textwidth]{figures/refinement.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Proof of Safety Properties}
+\begin{itemize}
+    \item \textbf{Proof of safety properties}: We will focus on proving key safety properties of the Raft leader election protocol, such as:\\[1em]
+\begin{enumerate}
+\item \textbf{Vote uniqueness}: each node votes at most once per term;\\[0.5em]
+\item \textbf{Term monotonicity}: term numbers never decrease over time;\\[0.5em]
+\item \textbf{Leader majority}: a node can become leader only if it receives votes from a majority of nodes;\\[0.5em]
+\item \textbf{Leader uniqueness}: at most one leader can be elected in a given term;\\[0.5em]
+\end{enumerate}
 \end{itemize}
 \end{frame}
 
