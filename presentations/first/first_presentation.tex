@@ -105,7 +105,7 @@
 \begin{columns}
 \column{0.5\textwidth}
 \begin{itemize}
-    \item Term numbers are used to keep track of elections. Each time a new election starts, the term number is incremented. This helps nodes determine which information is more up-to-date and prevents old leaders from being re-elected.
+    \item Term numbers are used to keep track of elections. Each time a new election starts, the term number is incremented. This helps nodes determine which election is more recent and avoid voting for outdated candidates.
     \item Initially, the term number is 1 for all nodes.
 \end{itemize}
 \column{0.5\textwidth}
@@ -230,6 +230,20 @@
 \end{columns}
 \end{frame}
 
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item Raft guarantees correct operation as long as a majority of nodes are operational.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/9.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
 \section{Plan for Formalization and Verification in Why3}
 
 \begin{frame}{Refinement-Based Approach}
@@ -251,10 +265,10 @@
     \item \textbf{Proof of safety properties}: We will focus on proving key safety properties of the Raft leader election protocol, such as:\\[1em]
 \begin{enumerate}
 \item \textbf{Vote uniqueness}: each node votes at most once per term;\\[0.5em]
-\item \textbf{Term monotonicity}: term numbers never decrease over time;\\[0.5em]
-\item \textbf{Leader majority}: a node can become leader only if it receives votes from a majority of nodes;\\[0.5em]
-\item \textbf{Leader uniqueness}: at most one leader can be elected in a given term;\\[0.5em]
+\item \textbf{Term monotonicity}: term numbers never decrease for any node over time;\\[0.5em]
+\item \textbf{Leader uniqueness}: at most one node can be leader in a given term;\\[0.5em]
 \end{enumerate}
+First proving these properties in a state without failures, and then extending the proof to include node failures, if time allows.
 \end{itemize}
 \end{frame}
 
