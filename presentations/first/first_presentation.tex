@@ -1,4 +1,7 @@
 \documentclass{beamer}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\definecolor{linkblue}{RGB}{0, 149, 255}
 \usecolortheme{seahorse}
 \title{\textbf{The Raft Consensus Algorithm}}
 \subtitle{Formal Verification}
@@ -19,6 +22,32 @@
 \section{Overview of the Raft Consensus Algorithm}
 
 \begin{frame}{The Raft Consensus Algorithm}
+\begin{itemize}
+    \item Raft is a consensus algorithm used in distributed systems to ensure that multiple computers (nodes) agree on the same data state, even when some of them fail or become slow.
+    \item It works by electing a single leader that coordinates all changes, while the other nodes follow and replicate the leader’s decisions.
+    \item It is widely used in real-world systems like distributed databases and configuration services to maintain consistency and reliability.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Origin of Raft}
+\begin{columns}
+
+\column{0.7\textwidth}
+\begin{itemize}
+    \item Raft was introduced in 2014 in the paper “In Search of an Understandable Consensus Algorithm (Raft)” to be easier to understand and implement than Paxos while still providing the same correctness guarantees.
+    \item Raft has its own official website, {\color{linkblue} raft.github.io}, where you can find the paper, a mascot, and even interactive simulations to help understand how the algorithm works.
+\end{itemize}
+\column{0.3\textwidth}
+\begin{figure}
+     \fbox{\includegraphics[width=0.6\textwidth]{figures/image.png}}
+    \caption{Raft paper.}
+\end{figure}
+\begin{figure}
+    \includegraphics[width=0.9\textwidth]{figures/raft_mascot.png}
+    \caption{Raft mascot.}
+\end{figure}
+\end{columns}
+
 \end{frame}
 
 \section{Formal Verification Plan}
