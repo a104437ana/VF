@@ -77,7 +77,7 @@
 \begin{itemize}
     \item Goal: to elect a single leader among the distributed nodes.
     \item Each node can be in three states: follower, candidate, or leader.
-    \item Nodes start as followers. If they don’t hear from a leader for a certain time, they become candidates and start an election by requesting votes from other nodes.
+    \item Nodes start as followers. If they don’t hear from a leader for a certain time, they become candidates and start an election.
 \end{itemize}
 \column{0.5\textwidth}
 \begin{figure}
@@ -265,8 +265,8 @@
     \item \textbf{Proof of safety properties}: We will focus on proving key safety properties of the Raft leader election protocol, such as:\\[1em]
 \begin{enumerate}
 \item \textbf{Vote uniqueness}: each node votes at most once per term;\\[0.5em]
-\item \textbf{Term monotonicity}: term numbers never decrease for any node over time;\\[0.5em]
-\item \textbf{Leader uniqueness}: at most one node can be leader in a given term;\\[0.5em]
+\item \textbf{Term monotonicity}: for every node, term numbers never decrease over time;\\[0.5em]
+\item \textbf{Leader uniqueness}: for any term, at most one node is leader.\\[0.5em]
 \end{enumerate}
 First proving these properties in a state without failures, and then extending the proof to include node failures, if time allows.
 \end{itemize}
