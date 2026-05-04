@@ -1,0 +1,26 @@
+# PDFs gerados
+*.pdf
+
+# Ficheiros auxiliares comuns
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Beamer / apresentações
+*.nav
+*.snm
+
+# Bibliografia
+*.bbl
+*.blg
+
+# Index
+*.idx
+*.ilg
+*.ind
