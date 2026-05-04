@@ -12,6 +12,18 @@
 \date{May 2026}
 
 \begin{document}
+% ==========================================
+\AtBeginSection[]{
+  \begin{frame}[plain] 
+    \vfill
+    \centering
+    \begin{beamercolorbox}[sep=12pt,center]{title}
+      \usebeamerfont{title}\Huge\textbf{\insertsectionhead}\par%
+    \end{beamercolorbox}
+    \vfill
+  \end{frame}
+}
+% ==========================================
 
 \frame{\titlepage}
 
@@ -22,11 +34,20 @@
 \section{Overview of the Raft Consensus Algorithm}
 
 \begin{frame}{The Raft Consensus Algorithm}
+\begin{columns}
+
+\column{0.75\textwidth}
 \begin{itemize}
-    \item Raft is a consensus algorithm used in distributed systems to ensure that multiple computers (nodes) agree on the same data state, even when some of them fail or become slow.
+    \item \textbf{Raft} is a \textbf{consensus algorithm} used in \textbf{distributed systems} to ensure that multiple computers (nodes) agree on the same data state, even when some of them fail or become slow.
     \item It works by electing a single leader that coordinates all changes, while the other nodes follow and replicate the leader’s decisions.
-    \item It is widely used in real-world systems like distributed databases and configuration services to maintain consistency and reliability.
+    \item It is \textbf{widely used in real-world systems} like distributed databases and configuration services to maintain consistency and reliability.
 \end{itemize}
+\column{0.25\textwidth}
+\begin{figure}
+    \includegraphics[width=1\textwidth]{figures/distributed_system.png}
+    \caption{Distributed system.}
+\end{figure}
+\end{columns}
 \end{frame}
 
 \begin{frame}{Origin of Raft}
@@ -34,12 +55,12 @@
 
 \column{0.7\textwidth}
 \begin{itemize}
-    \item Raft was introduced in 2014 in the paper “In Search of an Understandable Consensus Algorithm (Raft)” to be easier to understand and implement than Paxos while still providing the same correctness guarantees.
-    \item Raft has its own official website, {\color{linkblue} raft.github.io}, where you can find the paper, a mascot, and even interactive simulations to help understand how the algorithm works.
+    \item Raft was introduced in 2014 in the paper “In Search of an Understandable Consensus Algorithm” to be \textbf{easier to understand and implement than Paxos} while still providing the same correctness guarantees.
+    \item Raft has its own \textbf{official website}, \textbf{\color{linkblue} raft.github.io}, where you can find the paper, a mascot, and an interactive simulation to help understand how the algorithm works, among many other resources.
 \end{itemize}
 \column{0.3\textwidth}
 \begin{figure}
-     \fbox{\includegraphics[width=0.6\textwidth]{figures/image.png}}
+     \fbox{\includegraphics[width=0.6\textwidth]{figures/raft_paper.png}}
     \caption{Raft paper.}
 \end{figure}
 \begin{figure}
@@ -50,9 +71,14 @@
 
 \end{frame}
 
+\begin{frame}{How Raft Works}
+?
+\end{frame}
+
 \section{Formal Verification Plan}
 
 \begin{frame}{Formal Verification Plan}
+?
 \end{frame}
 
 \frame{\titlepage}
