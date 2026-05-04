@@ -71,8 +71,163 @@
 \end{frame}
 
 \section{Raft Leader Election Protocol}
-\begin{frame}{How Raft Works}
-?
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item Goal: to elect a single leader among the distributed nodes.
+    \item Each node can be in three states: follower, candidate, or leader.
+    \item Nodes start as followers. If they don’t hear from a leader for a certain time, they become candidates and start an election by requesting votes from other nodes.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/1.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item The time it takes for a follower to become a candidate is randomized to reduce the chances of multiple nodes becoming candidates at the same time, which can lead to split votes and failed elections.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/1.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item Term numbers are used to keep track of elections. Each time a new election starts, the term number is incremented. This helps nodes determine which information is more up-to-date and prevents old leaders from being re-elected.
+    \item Initially, the term number is 1 for all nodes.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/1.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item When a follower becomes a candidate, it increments its term number and sends a request for votes to all other nodes. It then waits for responses from the other nodes.
+    \item The candidate votes for itself.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/2.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item When a follower becomes a candidate, it increments its term number and sends a request for votes to all other nodes. It then waits for responses from the other nodes.
+    \item The candidate votes for itself.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/3.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item If a node receives a request for votes from a candidate with a term number that is bigger than its current term number, it updates its term number to match the candidate’s term number and votes for the candidate.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/4.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item A node will vote for a candidate if it hasn’t voted for anyone else in the current term and if the candidate’s term number is at least as large as the node’s current term number.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/4.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item When a candidate receives votes from a majority of the nodes, it becomes the leader for that term.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/5.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item The leader then starts sending heartbeat messages to all followers to maintain its authority and prevent new elections.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/6.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item The nodes respond to the leader’s heartbeat messages.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/7.png}
+\end{figure}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Raft Leader Election Protocol}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+    \item The cicle goes on until a leader fails or becomes slow, at which point the followers will stop receiving heartbeats and start a new election by becoming candidates.
+\end{itemize}
+\column{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{figures/8.png}
+\end{figure}
+\end{columns}
 \end{frame}
 
 \section{Plan for Formalization and Verification in Why3}
