@@ -1,4 +1,4 @@
-\documentclass{beamer}
+\documentclass[aspectratio=169]{beamer}
 \usepackage{graphicx}
 \usepackage{xcolor}
 \definecolor{linkblue}{RGB}{0, 149, 255}
@@ -52,18 +52,18 @@
 \begin{frame}{Origin of Raft}
 \begin{columns}
 
-\column{0.7\textwidth}
+\column{0.65\textwidth}
 \begin{itemize}
-    \item Raft was introduced in 2014 in the paper “In Search of an Understandable Consensus Algorithm” to be \textbf{easier to understand and implement than Paxos} while still providing the same correctness guarantees.
+    \item Raft was introduced in 2014 in the paper “In Search of an Understandable Consensus Algorithm” to be \textbf{easier to understand and implement than Paxos} while still providing the same correctness guarantees.\\[1em]
     \item Raft has its own \textbf{official website}, \textbf{\color{linkblue} raft.github.io}, where you can find the paper, a mascot, and an interactive simulation to help understand how the algorithm works, among many other resources.
 \end{itemize}
-\column{0.3\textwidth}
+\column{0.35\textwidth}
 \begin{figure}
-     \fbox{\includegraphics[width=0.6\textwidth]{figures/raft_paper.png}}
+     \fbox{\includegraphics[width=0.35\textwidth]{figures/raft_paper.png}}
     \caption{Raft paper.}
 \end{figure}
 \begin{figure}
-    \includegraphics[width=0.9\textwidth]{figures/raft_mascot.png}
+    \includegraphics[width=0.7\textwidth]{figures/raft_mascot.png}
     \caption{Raft mascot.}
 \end{figure}
 \end{columns}
