@@ -38,8 +38,8 @@
 
 \column{0.75\textwidth}
 \begin{itemize}
-    \item \textbf{Raft} is a \textbf{consensus algorithm}, based on leader election, similar to Chang-Roberts algorithm.
-    \item It is used in scenarios where \textbf{fault tolerance} and \textbf{consistency} are crucial, the leader serves as the central point of coordination.
+    \item \textbf{Raft} is a \textbf{consensus algorithm}, based on leader election, similar to the Chang-Roberts algorithm.
+    \item It is used in scenarios where \textbf{fault tolerance} and \textbf{consistency} are crucial, the leader acts as the central coordinator.
 \end{itemize}
 \column{0.25\textwidth}
 \begin{figure}
@@ -54,14 +54,14 @@
 \column{0.75\textwidth}
 \textbf{\large Cloud Services}
 \begin{itemize}
-    \item \textbf{etcd (Kubernetes)}: Distributed key-value store \\ \textcolor{gray}{\small (eg. pod coordination in Kubernetes)}
-    \item \textbf{Consul}: Service mesh and discovery tool \\ \textcolor{gray}{\small (eg. DNS-based service discovery)}
-    \item \textbf{Apache Kafka}: Distributed event streaming platform \\ \textcolor{gray}{\small (eg. real-time sensor data processing)}
+    \item \textbf{etcd (Kubernetes)}: Distributed key-value store \\ \textcolor{gray}{\small (e.g., pod coordination in Kubernetes)}
+    \item \textbf{Consul}: Service mesh and discovery tool \\ \textcolor{gray}{\small (e.g., DNS-based service discovery)}
+    \item \textbf{Apache Kafka}: Distributed event streaming platform \\ \textcolor{gray}{\small (e.g., real-time sensor data processing)}
 \end{itemize}
 \vspace{1em}
-\textbf{\large Database systems}
+\textbf{\large Database Systems}
 \begin{itemize}
-    \item \textbf{CockroachDB}: Distributed SQL database \\ \textcolor{gray}{\small (eg. global data replication)}
+    \item \textbf{CockroachDB}: Distributed SQL database \\ \textcolor{gray}{\small (e.g., global data replication)}
 \end{itemize}
 \column{0.25\textwidth}
 \begin{figure}
@@ -172,7 +172,7 @@
 \begin{columns}
 \column{0.5\textwidth}
 \begin{itemize}
-    \item If a node receives a request for votes from a candidate with a term number that is bigger than its current term number, it updates its term number to match the candidate’s term number and votes for the candidate.
+    \item If a node receives a request for votes from a candidate with a term number that is greater than its current term number, it updates its term number to match the candidate’s term number and votes for the candidate.
 \end{itemize}
 \column{0.5\textwidth}
 \begin{figure}
@@ -242,7 +242,7 @@
 \begin{columns}
 \column{0.5\textwidth}
 \begin{itemize}
-    \item The cicle goes on until a leader fails or becomes slow, at which point the followers will stop receiving heartbeats and start a new election by becoming candidates.
+    \item The cycle goes on until a leader fails or becomes slow, at which point the followers will stop receiving heartbeats and start a new election by becoming candidates.
 \end{itemize}
 \column{0.5\textwidth}
 \begin{figure}
@@ -271,9 +271,9 @@
 \begin{frame}{Refinement-Based Approach}
 \begin{columns}
 \column{0.75\textwidth}
-    The plan is to formally specify and verify the \textbf{Raft leader election protocol} using \textbf{Why3}, the tool used in this course. Following:\\[1em]
+    The plan is to formally specify and verify the \textbf{Raft leader election protocol} using \textbf{Why3}, the tool used in this course. More specifically, we use:\\[1em]
 \begin{itemize}
-    \item \textbf{Refinement-based approach}: Starting with and abstract specification and refining it step by step.
+    \item \textbf{Refinement-based approach}: Starting with an abstract specification and refining it step by step.
 \end{itemize}
 \column{0.25\textwidth}
 \begin{figure}
