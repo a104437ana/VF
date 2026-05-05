@@ -130,7 +130,7 @@
 \begin{columns}
 \column{0.5\textwidth}
 \begin{itemize}
-    \item Term numbers are used to keep track of elections. Each time a new election starts, the term number is incremented. This helps nodes determine which election is more recent and avoid voting for outdated candidates.
+    \item Term numbers are used to identify and order elections in the system. Each time a new election starts, the term number is incremented. This helps nodes determine which election is more recent and avoid accepting outdated leaders or voting for candidates with outdated terms.
     \item Initially, the term number is 1 for all nodes.
 \end{itemize}
 \column{0.5\textwidth}
@@ -175,7 +175,7 @@
 \begin{columns}
 \column{0.5\textwidth}
 \begin{itemize}
-    \item If a node receives a request for votes from a candidate with a term number that is greater than its current term number, it updates its term number to match the candidate’s term number and votes for the candidate.
+    \item When a node receives a vote request, it first checks the term. If the candidate’s term is higher, it updates its term and becomes a follower.
 \end{itemize}
 \column{0.5\textwidth}
 \begin{figure}
@@ -189,7 +189,7 @@
 \begin{columns}
 \column{0.5\textwidth}
 \begin{itemize}
-    \item A node will vote for a candidate if it hasn’t voted for anyone else in the current term and if the candidate’s term number is at least as large as the node’s current term number.
+    \item Then it decides whether to vote. It votes only if it has not already voted in that term and the candidate’s term is at least as large as its own. Otherwise, it rejects the request.
 \end{itemize}
 \column{0.5\textwidth}
 \begin{figure}
@@ -203,7 +203,8 @@
 \begin{columns}
 \column{0.5\textwidth}
 \begin{itemize}
-    \item When a candidate receives votes from a majority of the nodes, it becomes the leader for that term.
+    \item When a candidate receives votes from a majority of the nodes within its election timeout, it becomes the leader for that term.
+    \item If a candidate does not receive a majority of votes within its election timeout, it starts a new election by incrementing its term and trying again, which is very similar to what happens with followers, as we have seen: a follower becomes a candidate and starts an election if it does not receive communication from a leader within its election timeout.
 \end{itemize}
 \column{0.5\textwidth}
 \begin{figure}
