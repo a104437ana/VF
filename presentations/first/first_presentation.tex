@@ -52,18 +52,19 @@
 \begin{frame}{Origin of Raft}
 \begin{columns}
 
-\column{0.65\textwidth}
+\column{0.75\textwidth}
 \begin{itemize}
-    \item Raft was introduced in 2014 in the paper “In Search of an Understandable Consensus Algorithm” to be \textbf{easier to understand and implement than Paxos} while still providing the same correctness guarantees.\\[1em]
+    \item Raft was introduced in 2014 in the paper “In Search of an Understandable Consensus Algorithm” to be \textbf{easier to understand and implement than Paxos} while still providing the same correctness guarantees.
     \item Raft has its own \textbf{official website}, \textbf{\color{linkblue} raft.github.io}, where you can find the paper, a mascot, and an interactive simulation to help understand how the algorithm works, among many other resources.
+    \item This algorithm is called \textbf{Raft} because, like a raft where \textbf{wooden pieces are joined together} to remain stable in a \textbf{turbulent sea}, it represents \textbf{nodes that collaborate} to ensure stability in the \textbf{unstable environment of distributed systems}.
 \end{itemize}
-\column{0.35\textwidth}
+\column{0.25\textwidth}
 \begin{figure}
-     \fbox{\includegraphics[width=0.35\textwidth]{figures/raft_paper.png}}
+     \fbox{\includegraphics[width=0.5\textwidth]{figures/raft_paper.png}}
     \caption{Raft paper.}
 \end{figure}
 \begin{figure}
-    \includegraphics[width=0.7\textwidth]{figures/raft_mascot.png}
+    \includegraphics[width=0.9\textwidth]{figures/raft_mascot.png}
     \caption{Raft mascot.}
 \end{figure}
 \end{columns}
