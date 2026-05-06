@@ -24,3 +24,9 @@
 *.idx
 *.ilg
 *.ind
+
+# Ficheiros de backup
+*.bak
+
+# Pastas de sessão do Why3
+src/*/
