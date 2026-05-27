@@ -29,7 +29,7 @@
 *.bak
 
 # Pastas de sessão do Why3
-src/*/
+src/*/*/
 
 # Outros
 !presentations/first/first_presentation.pdf

@@ -2,7 +2,7 @@
 ## Code
 How to open source files in why3:
 ```
-why3 ide <leaderElect.mlw> -L .
+why3 ide leaderElect.mlw -L .
 ```
 ("-L ." is necessary to enable importing external modules from within the file)
 

@@ -1,0 +1,89 @@
+
+(* Abstract spec of leader election problem with terms
+ * (groundwork for the Raft refinement)
+ *)
+
+module LeaderElect
+
+  use int.Int
+  use map.Map
+
+  type node = int
+  val constant n_nodes : int
+  axiom n_nodes_ax : 2 <= n_nodes
+
+  type term = int
+
+
+  (* System configurations
+   *)
+  type world = {
+    isLeader   : map node bool;
+    currentTerm: map node term;   (* the highest term the node has observed;
+                                     if the node is leader, this is its leader term *)
+  }
+
+
+  (* System INIT
+   *)
+  predicate initWorld_p (w:world) =
+        (forall n :node. 0<=n<n_nodes -> w.isLeader[n] = false)
+     /\ (forall n :node. 0<=n<n_nodes -> w.currentTerm[n] = 0)
+
+  let ghost predicate initWorld (w:world) = initWorld_p w
+
+
+  (* Inductive invariant
+   *
+   * There cannot be two leaders in the same term.
+   * (central safety invariant of Raft)
+   *)
+  predicate inv (w:world) =
+    forall i, j :node.
+      0<=i<n_nodes /\ 0<=j<n_nodes /\
+      w.isLeader[i] /\ w.isLeader[j] /\
+      w.currentTerm[i] = w.currentTerm[j]
+      -> i = j
+
+
+  (* Action enablement:
+   *   - h is a valid node
+   *   - h is not already a leader
+   *   - no node is already a leader in term currentTerm[h]+1 or higher
+   *)
+  predicate act_enbld (w:world) (h:node) =
+    0 <= h < n_nodes
+      /\
+    not w.isLeader[h]
+      /\
+    (forall i :node. 0<=i<n_nodes ->
+       not (w.isLeader[i] /\ w.currentTerm[i] >= w.currentTerm[h] + 1))
+
+
+  (* Action: node h becomes leader in term currentTerm[h]+1 *)
+  let ghost function act (w:world) (h:node) : world
+    requires { act_enbld w h }
+    ensures  { inv w -> inv result }
+  = { isLeader    = w.isLeader[h <- true];
+      currentTerm = w.currentTerm[h <- w.currentTerm[h] + 1] }
+
+
+  (* Transition relation
+   *)
+  inductive stepind world world =
+  | step_elect : forall w :world, n :node.
+      act_enbld w n -> stepind w (act w n)
+
+  let ghost predicate step (w1:world) (w2:world) = stepind w1 w2
+
+
+  (* Proof of inductiveness
+   *)
+  clone export inductiveness.Inductiveness with
+    type world,
+    predicate inv,
+    val step,
+    val initWorld
+
+
+end

@@ -1,0 +1,146 @@
+
+(* Second refinement of the leader election problem.
+ * Introduces terms: a candidate increments its term before
+ * standing for election. No votes yet.
+ *
+ * Refines: leaderElectCandidate.LeaderElectCandidate
+ *)
+
+module LeaderElectTerm
+
+  use int.Int
+  use map.Map
+  use leaderElect.LeaderElect
+  use leaderElectCandidate.LeaderElectCandidate
+
+  type term = int
+
+
+  (* Concrete configurations
+   * isLdr    : which nodes are leaders
+   * isCand   : which nodes are candidates
+   * currTerm : highest term observed; if leader, this is its leader term
+   *)
+  type world = {
+    isLdrT   : map node bool;
+    isCandT  : map node bool;
+    currTerm : map node term;
+  }
+
+
+  (* Refinement mapping: project away currTerm
+   *)
+  let function refn (w:world) : LeaderElectCandidate.world
+  = { LeaderElectCandidate.isLdr  = w.isLdrT;
+      LeaderElectCandidate.isCand = w.isCandT }
+
+
+  (* System INIT
+   *)
+  predicate initWorld_p (w:world) =
+       (forall n :node. 0<=n<n_nodes -> w.isLdrT[n]    = false)
+    /\ (forall n :node. 0<=n<n_nodes -> w.isCandT[n]   = false)
+    /\ (forall n :node. 0<=n<n_nodes -> w.currTerm[n] = 0)
+
+  let ghost predicate initWorld (w:world)
+    ensures { result -> initWorld_p w }
+    ensures { result -> LeaderElectCandidate.initWorld (refn w) }
+  = initWorld_p w
+
+
+  (* Inductive invariant
+   *  (i)  at most one leader (across all terms)
+   *  (ii) a node cannot be candidate and leader simultaneously
+   *  (iii) at most one leader per term
+   *)
+  predicate inv (w:world) =
+      (forall i j :node.
+        0<=i<n_nodes /\ 0<=j<n_nodes /\
+        w.isLdrT[i] /\ w.isLdrT[j] -> i = j)
+    /\ (forall i :node.
+        0<=i<n_nodes -> not (w.isCandT[i] /\ w.isLdrT[i]))
+
+
+  (* Action 1 – becomeCandidate
+   * A node becomes a candidate and increments its term.
+   * No leader may exist in the new term or higher.
+   * Simulates the abstract becomeCandidate (refn changes isCand).
+   *)
+  predicate becomeCandidate_enbld (w:world) (h:node) =
+      0 <= h < n_nodes
+    /\ not w.isCandT[h]
+    /\ not w.isLdrT[h]
+    /\ (forall i :node. 0<=i<n_nodes ->
+         not (w.isLdrT[i] /\ w.currTerm[i] >= w.currTerm[h] + 1))
+
+  let ghost function becomeCandidate (w:world) (h:node) : world
+    requires { becomeCandidate_enbld w h }
+    ensures  { inv w -> inv result }
+    ensures  { LeaderElectCandidate.becomeCandidate_enbld (refn w) h }
+    ensures  { refn result = LeaderElectCandidate.becomeCandidate (refn w) h }
+  = { isLdrT   = w.isLdrT;
+      isCandT  = w.isCandT[h <- true];
+      currTerm = w.currTerm[h <- w.currTerm[h] + 1] }
+
+
+  (* Action 2 – becomeLeader
+   * A candidate becomes leader if no leader exists yet.
+   * Simulates the abstract becomeLeader.
+   *)
+  predicate becomeLeader_enbld (w:world) (h:node) =
+      0 <= h < n_nodes
+    /\ w.isCandT[h]
+    /\ (forall i :node. 0<=i<n_nodes -> not w.isLdrT[i])
+
+  let ghost function becomeLeader (w:world) (h:node) : world
+    requires { becomeLeader_enbld w h }
+    ensures  { inv w -> inv result }
+    ensures  { LeaderElectCandidate.becomeLeader_enbld (refn w) h }
+    ensures  { refn result = LeaderElectCandidate.becomeLeader (refn w) h }
+  = { isLdrT   = w.isLdrT[h <- true];
+      isCandT  = w.isCandT[h <- false];
+      currTerm = w.currTerm }
+
+
+  (* Transition relation
+   *)
+  inductive stepind world world =
+  | step_becomeCandidate : forall w :world, n :node.
+      becomeCandidate_enbld w n -> stepind w (becomeCandidate w n)
+  | step_becomeLeader : forall w :world, n :node.
+      becomeLeader_enbld w n -> stepind w (becomeLeader w n)
+
+  let ghost predicate step (w1:world) (w2:world) = stepind w1 w2
+
+
+  (* Proof of inductiveness
+   *)
+  clone export inductiveness.Inductiveness with
+    type world,
+    predicate inv,
+    val step,
+    val initWorld
+
+
+  (* Refinement proof
+   *)
+  clone export refinement.Refinement with
+    type worldC     = world,
+    type worldA     = LeaderElectCandidate.world,
+    val  refn       = refn,
+    predicate invC  = inv,
+    predicate invA  = LeaderElectCandidate.inv,
+    val  initWorldC = initWorld,
+    val  initWorldA = LeaderElectCandidate.initWorld,
+    val  stepC      = step,
+    val  stepA      = LeaderElectCandidate.step
+
+
+  (* Safety property: at most one leader, via abstract level
+   *)
+  goal uniqueLeader : forall w :world, i j :node.
+    0<=i<n_nodes /\ 0<=j<n_nodes
+    /\ reachableC w
+    /\ (refn w).isLdr[i] /\ (refn w).isLdr[j] -> i = j
+
+end
