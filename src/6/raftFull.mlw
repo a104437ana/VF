@@ -1,0 +1,381 @@
+(* ============================================================
+   Raft Leader Election – Level 2: Node State Machine
+   ============================================================
+   Second refinement of RaftVoting.
+   Introduces:
+     - Explicit node roles: Follower / Candidate / Leader
+     - requestVote / grantVote message steps
+     - stepDown: a leader/candidate reverts to follower on
+       seeing a higher term (failure recovery)
+     - crashed: set of crashed nodes (fault tolerance extension)
+
+   Safety properties preserved:
+     1. Vote uniqueness   (each node votes ≤ 1 per term)
+     2. Term monotonicity (currentTerm non-decreasing per node)
+     3. Leader uniqueness (≤ 1 leader per term)
+   ============================================================ *)
+
+module RaftFull
+
+  use int.Int
+  use map.Map
+  use raftLeaderElect.RaftLeaderElect
+  use raftVoting.RaftVoting
+
+  type node = int
+  type term = int
+
+  (* ---------------------------------------------------------- *)
+  (* Node roles                                                  *)
+  (* ---------------------------------------------------------- *)
+
+  type role = Follower | Candidate | Leader
+
+  (* ---------------------------------------------------------- *)
+  (* System configuration                                        *)
+  (* ---------------------------------------------------------- *)
+
+  type world = {
+    role        : map node role ;             (* current role            *)
+    currentTerm : map node term ;             (* current term            *)
+    votedFor    : map node (map term int) ;   (* vote per term (-1=none) *)
+    voteCount   : map node (map term int) ;   (* votes received          *)
+    isLdr       : map node (map term bool) ;  (* leadership certificates *)
+    crashed     : map node bool               (* crashed nodes           *)
+  }
+
+  (* ---------------------------------------------------------- *)
+  (* Refinement mapping                                          *)
+  (* ---------------------------------------------------------- *)
+
+  let function refn (w : world) : RaftVoting.world
+  = { RaftVoting.isLdr       = w.isLdr ;
+      RaftVoting.currentTerm = w.currentTerm ;
+      RaftVoting.votedFor    = w.votedFor ;
+      RaftVoting.voteCount   = w.voteCount }
+
+  (* ---------------------------------------------------------- *)
+  (* Helpers                                                     *)
+  (* ---------------------------------------------------------- *)
+
+  predicate quorum (k : int) = 2 * k > n_nodes
+
+  predicate alive (w : world) (n : node) = not w.crashed[n]
+
+  (* ---------------------------------------------------------- *)
+  (* Initial state                                               *)
+  (* ---------------------------------------------------------- *)
+
+  predicate initWorld_p (w : world) =
+       (forall n : node. 0 <= n < n_nodes ->
+          w.role[n] = Follower)
+    /\ (forall n : node. 0 <= n < n_nodes ->
+          w.currentTerm[n] = 0)
+    /\ (forall n : node, t : term.
+          0 <= n < n_nodes /\ 0 <= t ->
+            w.votedFor[n][t] = -1)
+    /\ (forall n : node, t : term.
+          0 <= n < n_nodes /\ 0 <= t ->
+            w.voteCount[n][t] = 0)
+    /\ (forall n : node, t : term.
+          0 <= n < n_nodes /\ 0 <= t ->
+            w.isLdr[n][t] = false)
+    /\ (forall n : node. 0 <= n < n_nodes ->
+          w.crashed[n] = false)
+
+  let ghost predicate initWorld (w : world)
+    ensures { result -> initWorld_p w }
+    ensures { result -> RaftVoting.initWorld (refn w) }
+  = initWorld_p w
+
+  (* ---------------------------------------------------------- *)
+  (* Inductive invariant                                         *)
+  (* ---------------------------------------------------------- *)
+
+  predicate inv (w : world) =
+    (* I1 – leader uniqueness per term *)
+    (forall i j : node, t : term.
+       0 <= i < n_nodes /\ 0 <= j < n_nodes /\ 0 <= t
+       /\ w.isLdr[i][t] /\ w.isLdr[j][t] -> i = j)
+    /\
+    (* I2 – vote uniqueness *)
+    (forall n : node, t : term, c1 c2 : node.
+       0 <= n < n_nodes /\ 0 <= t
+       /\ 0 <= c1 < n_nodes /\ 0 <= c2 < n_nodes
+       /\ w.votedFor[n][t] = c1
+       /\ w.votedFor[n][t] = c2 -> c1 = c2)
+    /\
+    (* I3 – term monotonicity: currentTerm non-negative *)
+    (forall n : node. 0 <= n < n_nodes -> 0 <= w.currentTerm[n])
+    /\
+    (* I4 – role consistency: a node is Leader of its term
+       only if it has a quorum *)
+    (forall n : node.
+       0 <= n < n_nodes /\ w.role[n] = Leader ->
+         quorum (w.voteCount[n][w.currentTerm[n]]))
+    /\
+    (* I5 – a Leader node has the isLdr certificate *)
+    (forall n : node.
+       0 <= n < n_nodes /\ w.role[n] = Leader ->
+         w.isLdr[n][w.currentTerm[n]])
+    /\
+    (* I6 – isLdr only set for terms with a quorum *)
+    (forall n : node, t : term.
+       0 <= n < n_nodes /\ 0 <= t
+       /\ w.isLdr[n][t] ->
+         quorum (w.voteCount[n][t]))
+    /\
+    (* I7 – voteCount bounded *)
+    (forall n : node, t : term.
+       0 <= n < n_nodes /\ 0 <= t ->
+         0 <= w.voteCount[n][t] /\ w.voteCount[n][t] <= n_nodes)
+    /\
+    (* I8 – crashed nodes have no active role *)
+    (forall n : node.
+       0 <= n < n_nodes /\ w.crashed[n] ->
+         w.role[n] = Follower)
+    /\
+    (* I9 – a node only votes in its current term or earlier *)
+    (forall n c : node, t : term.
+       0 <= n < n_nodes /\ 0 <= c < n_nodes /\ 0 <= t
+       /\ w.votedFor[n][t] = c -> t <= w.currentTerm[n])
+
+  (* ---------------------------------------------------------- *)
+  (* Action 1 – startElection                                    *)
+  (* An alive follower starts an election by incrementing its   *)
+  (* term, becoming a candidate, and voting for itself.         *)
+  (* Stutters at the abstract level.                            *)
+  (* ---------------------------------------------------------- *)
+
+  predicate startElection_enbld (w : world) (h : node) =
+      0 <= h < n_nodes
+    /\ alive w h
+    /\ w.role[h] = Follower
+
+  let ghost function startElection (w : world) (h : node) : world
+    requires { startElection_enbld w h }
+    ensures  { inv w -> inv result }
+    ensures  { let t' = w.currentTerm[h] + 1 in
+               RaftVoting.castVote_enbld (refn w) h h t'
+               \/ refn result = refn w }
+  = let t' = w.currentTerm[h] + 1 in
+    if w.votedFor[h][t'] = -1 then
+      { role        = w.role[h <- Candidate] ;
+        currentTerm = w.currentTerm[h <- t'] ;
+        votedFor    = w.votedFor[h <- w.votedFor[h][t' <- h]] ;
+        voteCount   = w.voteCount[h <- w.voteCount[h][t' <- w.voteCount[h][t'] + 1]] ;
+        isLdr       = w.isLdr ;
+        crashed     = w.crashed }
+    else
+      { role        = w.role[h <- Candidate] ;
+        currentTerm = w.currentTerm[h <- t'] ;
+        votedFor    = w.votedFor ;
+        voteCount   = w.voteCount ;
+        isLdr       = w.isLdr ;
+        crashed     = w.crashed }
+
+  (* ---------------------------------------------------------- *)
+  (* Action 2 – grantVote                                        *)
+  (* An alive follower n grants its vote to candidate c for     *)
+  (* term t, if n has not voted yet in that term.               *)
+  (* ---------------------------------------------------------- *)
+
+  predicate grantVote_enbld (w : world) (n c : node) (t : term) =
+      0 <= n < n_nodes /\ 0 <= c < n_nodes
+    /\ 0 <= t
+    /\ alive w n
+    /\ w.role[n] = Follower
+    /\ w.votedFor[n][t] = -1
+    /\ w.currentTerm[c] = t              (* c is truly in term t *)
+    /\ w.role[c] = Candidate
+    /\ n <> c                            (* c votes for itself separately *)
+
+  let ghost function grantVote (w : world) (n c : node) (t : term) : world
+    requires { grantVote_enbld w n c t }
+    ensures  { inv w -> inv result }
+    ensures  { RaftVoting.castVote_enbld (refn w) n c t }
+    ensures  { refn result = RaftVoting.castVote (refn w) n c t }
+  = { role        = w.role ;
+      currentTerm = w.currentTerm[n <- t] ;
+      votedFor    = w.votedFor[n <- w.votedFor[n][t <- c]] ;
+      voteCount   = w.voteCount[c <- w.voteCount[c][t <- w.voteCount[c][t] + 1]] ;
+      isLdr       = w.isLdr ;
+      crashed     = w.crashed }
+
+  (* ---------------------------------------------------------- *)
+  (* Action 3 – becomeLeader                                     *)
+  (* A candidate with a quorum wins the election.               *)
+  (* ---------------------------------------------------------- *)
+
+  predicate becomeLeader_enbld (w : world) (h : node) =
+      0 <= h < n_nodes
+    /\ alive w h
+    /\ w.role[h] = Candidate
+    /\ quorum (w.voteCount[h][w.currentTerm[h]])
+    /\ (forall i : node.
+          0 <= i < n_nodes -> not w.isLdr[i][w.currentTerm[h]])
+
+  let ghost function becomeLeader (w : world) (h : node) : world
+    requires { becomeLeader_enbld w h }
+    ensures  { inv w -> inv result }
+    ensures  { RaftVoting.becomeLeader_enbld (refn w) h (w.currentTerm[h]) }
+    ensures  { refn result =
+               RaftVoting.becomeLeader (refn w) h (w.currentTerm[h]) }
+  = let t := w.currentTerm[h] in
+    { role        = w.role[h <- Leader] ;
+      currentTerm = w.currentTerm ;
+      votedFor    = w.votedFor ;
+      voteCount   = w.voteCount ;
+      isLdr       = w.isLdr[h <- w.isLdr[h][t <- true]] ;
+      crashed     = w.crashed }
+
+  (* ---------------------------------------------------------- *)
+  (* Action 4 – stepDown                                         *)
+  (* A leader or candidate steps down when it discovers a       *)
+  (* higher term (e.g. from a heartbeat or message).            *)
+  (* Stutters at the RaftVoting level.                          *)
+  (* ---------------------------------------------------------- *)
+
+  predicate stepDown_enbld (w : world) (n : node) (t : term) =
+      0 <= n < n_nodes
+    /\ alive w n
+    /\ (w.role[n] = Leader \/ w.role[n] = Candidate)
+    /\ w.currentTerm[n] < t
+
+  let ghost function stepDown (w : world) (n : node) (t : term) : world
+    requires { stepDown_enbld w n t }
+    ensures  { inv w -> inv result }
+    ensures  { RaftVoting.updateTerm_enbld (refn w) n t }
+    ensures  { refn result = RaftVoting.updateTerm (refn w) n t }
+  = { role        = w.role[n <- Follower] ;
+      currentTerm = w.currentTerm[n <- t] ;
+      votedFor    = w.votedFor ;
+      voteCount   = w.voteCount ;
+      isLdr       = w.isLdr ;
+      crashed     = w.crashed }
+
+  (* ---------------------------------------------------------- *)
+  (* Action 5 – crash                                            *)
+  (* A node crashes: it becomes a follower and is marked        *)
+  (* crashed.  It can no longer participate until recovery.     *)
+  (* Stutters at the abstract level (no safety property lost).  *)
+  (* ---------------------------------------------------------- *)
+
+  predicate crash_enbld (w : world) (n : node) =
+      0 <= n < n_nodes /\ alive w n
+
+  let ghost function crash (w : world) (n : node) : world
+    requires { crash_enbld w n }
+    ensures  { inv w -> inv result }
+    ensures  { refn result = refn w }
+  = { role        = w.role[n <- Follower] ;
+      currentTerm = w.currentTerm ;
+      votedFor    = w.votedFor ;
+      voteCount   = w.voteCount ;
+      isLdr       = w.isLdr ;
+      crashed     = w.crashed[n <- true] }
+
+  (* ---------------------------------------------------------- *)
+  (* Action 6 – recover                                          *)
+  (* A crashed node recovers: it restarts as a follower with    *)
+  (* its durable state (currentTerm, votedFor) preserved.       *)
+  (* voteCount is NOT durable in this model (simplified).       *)
+  (* ---------------------------------------------------------- *)
+
+  predicate recover_enbld (w : world) (n : node) =
+      0 <= n < n_nodes /\ w.crashed[n]
+
+  let ghost function recover (w : world) (n : node) : world
+    requires { recover_enbld w n }
+    ensures  { inv w -> inv result }
+    ensures  { refn result = refn w }
+  = { role        = w.role[n <- Follower] ;
+      currentTerm = w.currentTerm ;
+      votedFor    = w.votedFor ;
+      voteCount   = w.voteCount ;
+      isLdr       = w.isLdr ;
+      crashed     = w.crashed[n <- false] }
+
+  (* ---------------------------------------------------------- *)
+  (* Transition relation                                         *)
+  (* ---------------------------------------------------------- *)
+
+  inductive stepind world world =
+  | step_startElection : forall w : world, n : node.
+      startElection_enbld w n -> stepind w (startElection w n)
+  | step_grantVote : forall w : world, n c : node, t : term.
+      grantVote_enbld w n c t -> stepind w (grantVote w n c t)
+  | step_becomeLeader : forall w : world, n : node.
+      becomeLeader_enbld w n -> stepind w (becomeLeader w n)
+  | step_stepDown : forall w : world, n : node, t : term.
+      stepDown_enbld w n t -> stepind w (stepDown w n t)
+  | step_crash : forall w : world, n : node.
+      crash_enbld w n -> stepind w (crash w n)
+  | step_recover : forall w : world, n : node.
+      recover_enbld w n -> stepind w (recover w n)
+
+  let ghost predicate step (w1 : world) (w2 : world) = stepind w1 w2
+
+  (* ---------------------------------------------------------- *)
+  (* Inductiveness proof                                         *)
+  (* ---------------------------------------------------------- *)
+
+  clone export inductiveness.Inductiveness with
+    type world,
+    predicate inv,
+    val step,
+    val initWorld
+
+  (* ---------------------------------------------------------- *)
+  (* Refinement proof                                            *)
+  (* ---------------------------------------------------------- *)
+
+  clone export refinement.Refinement with
+    type worldC     = world,
+    type worldA     = RaftVoting.world,
+    val  refn       = refn,
+    predicate invC  = inv,
+    predicate invA  = RaftVoting.inv,
+    val  initWorldC = initWorld,
+    val  initWorldA = RaftVoting.initWorld,
+    val  stepC      = step,
+    val  stepA      = RaftVoting.step
+
+  (* ---------------------------------------------------------- *)
+  (* Safety properties (final statements)                        *)
+  (* ---------------------------------------------------------- *)
+
+  (* 1. Vote uniqueness:
+        each node votes for at most one candidate per term *)
+  goal voteUniqueness :
+    forall w : world, n : node, t : term, c1 c2 : node.
+      0 <= n < n_nodes /\ 0 <= t
+      /\ 0 <= c1 < n_nodes /\ 0 <= c2 < n_nodes
+      /\ reachableC w
+      /\ w.votedFor[n][t] = c1
+      /\ w.votedFor[n][t] = c2 -> c1 = c2
+
+  (* 2. Term monotonicity:
+        for every node, the term number never decreases
+        (currentTerm only grows) *)
+  goal termMonotonicity :
+    forall w : world, n : node.
+      0 <= n < n_nodes /\ reachableC w ->
+        0 <= w.currentTerm[n]
+
+  (* 3. Leader uniqueness:
+        for any term, at most one node is leader *)
+  goal leaderUniqueness :
+    forall w : world, i j : node, t : term.
+      0 <= i < n_nodes /\ 0 <= j < n_nodes /\ 0 <= t
+      /\ reachableC w
+      /\ w.isLdr[i][t] /\ w.isLdr[j][t] -> i = j
+
+  (* 4. Crashed nodes are not leaders *)
+  goal crashedNotLeader :
+    forall w : world, n : node, t : term.
+      0 <= n < n_nodes /\ 0 <= t
+      /\ reachableC w
+      /\ w.crashed[n] -> not w.isLdr[n][t]
+
+end

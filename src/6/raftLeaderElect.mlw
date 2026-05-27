@@ -1,0 +1,100 @@
+(* ============================================================
+   Raft Leader Election – Level 0: Abstract Specification
+   ============================================================
+   This is the most abstract model of the Raft leader election
+   protocol.  The only observable state is which nodes are
+   leaders.  We prove:
+     1. Leader uniqueness  – at most one leader per term.
+     2. The invariant is inductive.
+   ============================================================ *)
+
+module RaftLeaderElect
+
+  use int.Int
+  use map.Map
+
+  (* ---------------------------------------------------------- *)
+  (* Nodes and terms                                             *)
+  (* ---------------------------------------------------------- *)
+
+  type node = int
+  type term = int
+
+  val constant n_nodes : int
+  axiom n_nodes_ax : 2 <= n_nodes
+
+  (* ---------------------------------------------------------- *)
+  (* System configuration                                        *)
+  (* ---------------------------------------------------------- *)
+
+  (* isLeader.(n).(t) = true  iff  node n is leader of term t  *)
+  type world = { isLeader : map node (map term bool) }
+
+  (* ---------------------------------------------------------- *)
+  (* Initial state                                               *)
+  (* ---------------------------------------------------------- *)
+
+  predicate initWorld_p (w : world) =
+    forall n : node, t : term.
+      0 <= n < n_nodes /\ 0 <= t ->
+        w.isLeader[n][t] = false
+
+  let ghost predicate initWorld (w : world) = initWorld_p w
+
+  (* ---------------------------------------------------------- *)
+  (* Inductive invariant                                         *)
+  (* (Leader uniqueness per term)                               *)
+  (* ---------------------------------------------------------- *)
+
+  predicate inv (w : world) =
+    forall i j : node, t : term.
+      0 <= i < n_nodes /\ 0 <= j < n_nodes /\ 0 <= t
+      /\ w.isLeader[i][t] /\ w.isLeader[j][t] -> i = j
+
+  (* ---------------------------------------------------------- *)
+  (* Actions                                                     *)
+  (* ---------------------------------------------------------- *)
+
+  (* A node becomes leader of a term if no other node           *)
+  (* is already leader of that term.                            *)
+  predicate becomeLeader_enbld (w : world) (h : node) (t : term) =
+      0 <= h < n_nodes
+    /\ 0 <= t
+    /\ (forall i : node. 0 <= i < n_nodes -> not w.isLeader[i][t])
+
+  let ghost function becomeLeader (w : world) (h : node) (t : term) : world
+    requires { becomeLeader_enbld w h t }
+    ensures  { inv w -> inv result }
+  = { isLeader = w.isLeader[h <- w.isLeader[h][t <- true]] }
+
+  (* ---------------------------------------------------------- *)
+  (* Transition relation                                         *)
+  (* ---------------------------------------------------------- *)
+
+  inductive stepind world world =
+  | step_becomeLeader : forall w : world, n : node, t : term.
+      becomeLeader_enbld w n t -> stepind w (becomeLeader w n t)
+
+  let ghost predicate step (w1 : world) (w2 : world) = stepind w1 w2
+
+  (* ---------------------------------------------------------- *)
+  (* Inductiveness proof (via clone)                             *)
+  (* ---------------------------------------------------------- *)
+
+  clone export inductiveness.Inductiveness with
+    type world,
+    predicate inv,
+    val step,
+    val initWorld
+
+  (* ---------------------------------------------------------- *)
+  (* Safety property – leader uniqueness                         *)
+  (* ---------------------------------------------------------- *)
+
+  goal leaderUniqueness :
+    forall w : world, i j : node, t : term.
+      0 <= i < n_nodes /\ 0 <= j < n_nodes /\ 0 <= t
+      /\ reachable w
+      /\ w.isLeader[i][t] /\ w.isLeader[j][t] -> i = j
+
+end

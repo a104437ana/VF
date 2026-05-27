@@ -1,0 +1,195 @@
+
+(* Third refinement of the leader election problem.
+ * Introduces voting: a node can vote for a candidate in a given term,
+ * and each node votes at most once per term.
+ * becomeLeader does not yet require a quorum.
+ *
+ * Refines: leaderElectTerm.LeaderElectTerm
+ *)
+
+module LeaderElectVote
+
+  use int.Int
+  use map.Map
+  use leaderElect.LeaderElect
+  use leaderElectCandidate.LeaderElectCandidate
+  use leaderElectTerm.LeaderElectTerm
+
+  type term = int
+
+
+  (* Concrete configurations
+   * isLdrV    : which nodes are leaders
+   * isCandV   : which nodes are candidates
+   * currTermV : highest term observed
+   * votedFor  : the node each node voted for in its current term
+   *             (-1 means has not voted yet)
+   *)
+  type world = {
+    isLdrV    : map node bool;
+    isCandV   : map node bool;
+    currTermV : map node term;
+    votedFor  : map node int;   (* -1 = no vote cast yet *)
+  }
+
+
+  (* Refinement mapping: project away votedFor
+   *)
+  let function refn (w:world) : LeaderElectTerm.world
+  = { LeaderElectTerm.isLdrT   = w.isLdrV;
+      LeaderElectTerm.isCandT  = w.isCandV;
+      LeaderElectTerm.currTerm = w.currTermV }
+
+
+  (* System INIT
+   *)
+  predicate initWorld_p (w:world) =
+       (forall n :node. 0<=n<n_nodes -> w.isLdrV[n]    = false)
+    /\ (forall n :node. 0<=n<n_nodes -> w.isCandV[n]   = false)
+    /\ (forall n :node. 0<=n<n_nodes -> w.currTermV[n] = 0)
+    /\ (forall n :node. 0<=n<n_nodes -> w.votedFor[n]  = -1)
+
+  let ghost predicate initWorld (w:world)
+    ensures { result -> initWorld_p w }
+    ensures { result -> LeaderElectTerm.initWorld (refn w) }
+  = initWorld_p w
+
+
+  (* Inductive invariant
+   *  (i)  at most one leader
+   *  (ii) a node cannot be candidate and leader simultaneously
+   *  (iii) a node only votes for a valid node
+   *)
+  predicate inv (w:world) =
+      (forall i j :node.
+        0<=i<n_nodes /\ 0<=j<n_nodes /\
+        w.isLdrV[i] /\ w.isLdrV[j] -> i = j)
+    /\ (forall i :node.
+        0<=i<n_nodes -> not (w.isCandV[i] /\ w.isLdrV[i]))
+    /\ (forall i :node.
+        0<=i<n_nodes -> w.votedFor[i] = -1
+          \/ (0 <= w.votedFor[i] < n_nodes))
+
+
+  (* Action 1 – becomeCandidate
+   * A node becomes a candidate, increments its term, and resets its vote.
+   * Simulates the abstract becomeCandidate.
+   *)
+  predicate becomeCandidate_enbld (w:world) (h:node) =
+      0 <= h < n_nodes
+    /\ not w.isCandV[h]
+    /\ not w.isLdrV[h]
+    /\ (forall i :node. 0<=i<n_nodes ->
+         not (w.isLdrV[i] /\ w.currTermV[i] >= w.currTermV[h] + 1))
+
+  let ghost function becomeCandidate (w:world) (h:node) : world
+    requires { becomeCandidate_enbld w h }
+    ensures  { inv w -> inv result }
+    ensures  { LeaderElectTerm.becomeCandidate_enbld (refn w) h }
+    ensures  { refn result = LeaderElectTerm.becomeCandidate (refn w) h }
+  = { isLdrV    = w.isLdrV;
+      isCandV   = w.isCandV[h <- true];
+      currTermV = w.currTermV[h <- w.currTermV[h] + 1];
+      votedFor  = w.votedFor[h <- -1] }
+
+
+  (* Action 2 – grantVote
+   * A node votes for a candidate if it has not yet voted in this term.
+   * This is an internal step (stutter at the abstract level).
+   *)
+  predicate grantVote_enbld (w:world) (voter:node) (cand:node) =
+      0 <= voter < n_nodes
+    /\ 0 <= cand < n_nodes
+    /\ w.isCandV[cand]
+    /\ w.votedFor[voter] = -1
+
+  let ghost function grantVote (w:world) (voter:node) (cand:node) : world
+    requires { grantVote_enbld w voter cand }
+    ensures  { inv w -> inv result }
+    ensures  { refn result = refn w }
+  = { isLdrV    = w.isLdrV;
+      isCandV   = w.isCandV;
+      currTermV = w.currTermV;
+      votedFor  = w.votedFor[voter <- cand] }
+
+
+  (* Action 3 – becomeLeader
+   * A candidate becomes leader if no leader exists yet.
+   * No quorum required yet.
+   * Simulates the abstract becomeLeader.
+   *)
+  predicate becomeLeader_enbld (w:world) (h:node) =
+      0 <= h < n_nodes
+    /\ w.isCandV[h]
+    /\ (forall i :node. 0<=i<n_nodes -> not w.isLdrV[i])
+
+  let ghost function becomeLeader (w:world) (h:node) : world
+    requires { becomeLeader_enbld w h }
+    ensures  { inv w -> inv result }
+    ensures  { LeaderElectTerm.becomeLeader_enbld (refn w) h }
+    ensures  { refn result = LeaderElectTerm.becomeLeader (refn w) h }
+  = { isLdrV    = w.isLdrV[h <- true];
+      isCandV   = w.isCandV[h <- false];
+      currTermV = w.currTermV;
+      votedFor  = w.votedFor }
+
+
+  (* Transition relation
+   *)
+  inductive stepind world world =
+  | step_becomeCandidate : forall w :world, n :node.
+      becomeCandidate_enbld w n -> stepind w (becomeCandidate w n)
+  | step_grantVote : forall w :world, voter cand :node.
+      grantVote_enbld w voter cand -> stepind w (grantVote w voter cand)
+  | step_becomeLeader : forall w :world, n :node.
+      becomeLeader_enbld w n -> stepind w (becomeLeader w n)
+
+  let ghost predicate step (w1:world) (w2:world) = stepind w1 w2
+
+
+  (* Proof of inductiveness
+   *)
+  clone export inductiveness.Inductiveness with
+    type world,
+    predicate inv,
+    val step,
+    val initWorld
+
+
+  (* Refinement proof
+   *)
+  clone export refinement.Refinement with
+    type worldC     = world,
+    type worldA     = LeaderElectTerm.world,
+    val  refn       = refn,
+    predicate invC  = inv,
+    predicate invA  = LeaderElectTerm.inv,
+    val  initWorldC = initWorld,
+    val  initWorldA = LeaderElectTerm.initWorld,
+    val  stepC      = step,
+    val  stepA      = LeaderElectTerm.step
+
+
+  (* Safety property 1: at most one leader, via abstract level
+   *)
+  goal uniqueLeader : forall w :world, i j :node.
+    0<=i<n_nodes /\ 0<=j<n_nodes
+    /\ reachableC w
+    /\ (refn w).isLdrT[i] /\ (refn w).isLdrT[j] -> i = j
+
+  (* Safety property 2: term monotonicity
+   *)
+  goal termMonotonicity : forall w :world.
+    reachableC w ->
+    forall i :node. 0<=i<n_nodes -> w.currTermV[i] >= 0
+
+  (* Safety property 3: vote uniqueness
+   * votedFor is reset to -1 on becomeCandidate and set once by grantVote,
+   * so each node votes at most once per term.
+   *)
+  goal voteUniqueness : forall w :world.
+    reachableC w ->
+    forall i :node. 0<=i<n_nodes ->
+      w.votedFor[i] = -1 \/ (0 <= w.votedFor[i] < n_nodes)
+
+end

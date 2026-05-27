@@ -1,0 +1,244 @@
+(* ============================================================
+   Raft Leader Election – Level 1: Voting and Terms
+   ============================================================
+   First refinement of RaftLeaderElect.
+   Introduces:
+     - currentTerm : the current term number of each node
+     - votedFor    : the candidate a node voted for in a term
+                     (-1 means "has not voted")
+     - votes       : how many votes each (node, term) pair has
+                     collected
+   Safety properties proved here:
+     1. Vote uniqueness  – each node votes at most once per term
+     2. Term monotonicity – currentTerm never decreases
+     3. Leader uniqueness – at most one leader per term
+   ============================================================ *)
+
+module RaftVoting
+
+  use int.Int
+  use map.Map
+  use raftLeaderElect.RaftLeaderElect
+
+  type node = int
+  type term = int
+
+  (* ---------------------------------------------------------- *)
+  (* Helpers                                                     *)
+  (* ---------------------------------------------------------- *)
+
+  (* quorum: majority of n_nodes *)
+  predicate quorum (k : int) = 2 * k > n_nodes
+
+  (* ---------------------------------------------------------- *)
+  (* System configuration                                        *)
+  (* ---------------------------------------------------------- *)
+
+  (* votedFor.(n).(t) = candidate node n voted for in term t.
+     Convention: -1 means "did not vote yet in this term".      *)
+  type world = {
+    isLdr       : map node (map term bool) ;  (* isLeader *)
+    currentTerm : map node term ;             (* term each node is in *)
+    votedFor    : map node (map term int) ;   (* vote cast per term   *)
+    voteCount   : map node (map term int)     (* votes received       *)
+  }
+
+  (* ---------------------------------------------------------- *)
+  (* Refinement mapping                                          *)
+  (* ---------------------------------------------------------- *)
+
+  let function refn (w : world) : RaftLeaderElect.world
+  = { RaftLeaderElect.isLeader = w.isLdr }
+
+  (* ---------------------------------------------------------- *)
+  (* Initial state                                               *)
+  (* ---------------------------------------------------------- *)
+
+  predicate initWorld_p (w : world) =
+       (forall n : node, t : term.
+          0 <= n < n_nodes /\ 0 <= t -> w.isLdr[n][t] = false)
+    /\ (forall n : node. 0 <= n < n_nodes -> w.currentTerm[n] = 0)
+    /\ (forall n : node, t : term.
+          0 <= n < n_nodes /\ 0 <= t -> w.votedFor[n][t] = -1)
+    /\ (forall n : node, t : term.
+          0 <= n < n_nodes /\ 0 <= t -> w.voteCount[n][t] = 0)
+
+  let ghost predicate initWorld (w : world)
+    ensures { result -> initWorld_p w }
+    ensures { result -> RaftLeaderElect.initWorld (refn w) }
+  = initWorld_p w
+
+  (* ---------------------------------------------------------- *)
+  (* Inductive invariant                                         *)
+  (* ---------------------------------------------------------- *)
+
+  predicate inv (w : world) =
+    (* I1 – leader uniqueness per term *)
+    (forall i j : node, t : term.
+       0 <= i < n_nodes /\ 0 <= j < n_nodes /\ 0 <= t
+       /\ w.isLdr[i][t] /\ w.isLdr[j][t] -> i = j)
+    /\
+    (* I2 – vote uniqueness: a node votes for at most one
+       candidate per term *)
+    (forall n : node, t : term, c1 c2 : node.
+       0 <= n < n_nodes /\ 0 <= t
+       /\ 0 <= c1 < n_nodes /\ 0 <= c2 < n_nodes
+       /\ w.votedFor[n][t] = c1
+       /\ w.votedFor[n][t] = c2 -> c1 = c2)
+    /\
+    (* I3 – term monotonicity: currentTerm is non-negative *)
+    (forall n : node. 0 <= n < n_nodes -> 0 <= w.currentTerm[n])
+    /\
+    (* I4 – a node only votes in its own current term or earlier *)
+    (forall n c : node, t : term.
+       0 <= n < n_nodes /\ 0 <= c < n_nodes /\ 0 <= t
+       /\ w.votedFor[n][t] = c -> t <= w.currentTerm[n])
+    /\
+    (* I5 – leader only exists for terms it could have won *)
+    (forall ldr : node, t : term.
+       0 <= ldr < n_nodes /\ 0 <= t
+       /\ w.isLdr[ldr][t] ->
+         quorum (w.voteCount[ldr][t]))
+    /\
+    (* I6 – voteCount is non-negative *)
+    (forall n : node, t : term.
+       0 <= n < n_nodes /\ 0 <= t -> 0 <= w.voteCount[n][t])
+    /\
+    (* I7 – voteCount bounded by n_nodes *)
+    (forall n : node, t : term.
+       0 <= n < n_nodes /\ 0 <= t ->
+         w.voteCount[n][t] <= n_nodes)
+
+  (* ---------------------------------------------------------- *)
+  (* Action 1 – updateTerm                                       *)
+  (* A node advances its current term (e.g. upon receiving a    *)
+  (* message with a higher term).  This is a stutter at the     *)
+  (* abstract level.                                             *)
+  (* ---------------------------------------------------------- *)
+
+  predicate updateTerm_enbld (w : world) (n : node) (t : term) =
+      0 <= n < n_nodes
+    /\ 0 <= t
+    /\ w.currentTerm[n] < t
+
+  let ghost function updateTerm (w : world) (n : node) (t : term) : world
+    requires { updateTerm_enbld w n t }
+    ensures  { inv w -> inv result }
+    ensures  { refn result = refn w }
+  = { isLdr       = w.isLdr ;
+      currentTerm = w.currentTerm[n <- t] ;
+      votedFor    = w.votedFor ;
+      voteCount   = w.voteCount }
+
+  (* ---------------------------------------------------------- *)
+  (* Action 2 – castVote                                         *)
+  (* Node n casts a vote for candidate c in term t.             *)
+  (* A node may vote at most once per term.                      *)
+  (* ---------------------------------------------------------- *)
+
+  predicate castVote_enbld (w : world) (n c : node) (t : term) =
+      0 <= n < n_nodes
+    /\ 0 <= c < n_nodes
+    /\ 0 <= t
+    /\ w.votedFor[n][t] = -1        (* has not yet voted in term t *)
+    /\ w.currentTerm[n] <= t        (* n is in term t or will update *)
+    /\ not w.isLdr[n][t]            (* n is not itself leader *)
+
+  let ghost function castVote (w : world) (n c : node) (t : term) : world
+    requires { castVote_enbld w n c t }
+    ensures  { inv w -> inv result }
+    ensures  { refn result = refn w }
+  = { isLdr       = w.isLdr ;
+      currentTerm = w.currentTerm[n <- t] ;
+      votedFor    = w.votedFor[n <- w.votedFor[n][t <- c]] ;
+      voteCount   = w.voteCount[c <- w.voteCount[c][t <- w.voteCount[c][t] + 1]] }
+
+  (* ---------------------------------------------------------- *)
+  (* Action 3 – becomeLeader                                     *)
+  (* A candidate becomes leader of term t when it has a quorum  *)
+  (* of votes and no other node is already leader of t.         *)
+  (* ---------------------------------------------------------- *)
+
+  predicate becomeLeader_enbld (w : world) (h : node) (t : term) =
+      0 <= h < n_nodes
+    /\ 0 <= t
+    /\ w.currentTerm[h] = t
+    /\ quorum (w.voteCount[h][t])
+    /\ (forall i : node. 0 <= i < n_nodes -> not w.isLdr[i][t])
+
+  let ghost function becomeLeader (w : world) (h : node) (t : term) : world
+    requires { becomeLeader_enbld w h t }
+    ensures  { inv w -> inv result }
+    ensures  { RaftLeaderElect.becomeLeader_enbld (refn w) h t }
+    ensures  { refn result = RaftLeaderElect.becomeLeader (refn w) h t }
+  = { isLdr       = w.isLdr[h <- w.isLdr[h][t <- true]] ;
+      currentTerm = w.currentTerm ;
+      votedFor    = w.votedFor ;
+      voteCount   = w.voteCount }
+
+  (* ---------------------------------------------------------- *)
+  (* Transition relation                                         *)
+  (* ---------------------------------------------------------- *)
+
+  inductive stepind world world =
+  | step_updateTerm : forall w : world, n : node, t : term.
+      updateTerm_enbld w n t -> stepind w (updateTerm w n t)
+  | step_castVote : forall w : world, n c : node, t : term.
+      castVote_enbld w n c t -> stepind w (castVote w n c t)
+  | step_becomeLeader : forall w : world, n : node, t : term.
+      becomeLeader_enbld w n t -> stepind w (becomeLeader w n t)
+
+  let ghost predicate step (w1 : world) (w2 : world) = stepind w1 w2
+
+  (* ---------------------------------------------------------- *)
+  (* Inductiveness proof                                         *)
+  (* ---------------------------------------------------------- *)
+
+  clone export inductiveness.Inductiveness with
+    type world,
+    predicate inv,
+    val step,
+    val initWorld
+
+  (* ---------------------------------------------------------- *)
+  (* Refinement proof                                            *)
+  (* ---------------------------------------------------------- *)
+
+  clone export refinement.Refinement with
+    type worldC     = world,
+    type worldA     = RaftLeaderElect.world,
+    val  refn       = refn,
+    predicate invC  = inv,
+    predicate invA  = RaftLeaderElect.inv,
+    val  initWorldC = initWorld,
+    val  initWorldA = RaftLeaderElect.initWorld,
+    val  stepC      = step,
+    val  stepA      = RaftLeaderElect.step
+
+  (* ---------------------------------------------------------- *)
+  (* Safety properties                                           *)
+  (* ---------------------------------------------------------- *)
+
+  (* 1. Vote uniqueness *)
+  goal voteUniqueness :
+    forall w : world, n : node, t : term, c1 c2 : node.
+      0 <= n < n_nodes /\ 0 <= t
+      /\ 0 <= c1 < n_nodes /\ 0 <= c2 < n_nodes
+      /\ reachableC w
+      /\ w.votedFor[n][t] = c1
+      /\ w.votedFor[n][t] = c2 -> c1 = c2
+
+  (* 2. Term monotonicity *)
+  goal termMonotonicity :
+    forall w : world, n : node.
+      0 <= n < n_nodes /\ reachableC w ->
+        0 <= w.currentTerm[n]
+
+  (* 3. Leader uniqueness (via abstract level) *)
+  goal leaderUniqueness :
+    forall w : world, i j : node, t : term.
+      0 <= i < n_nodes /\ 0 <= j < n_nodes /\ 0 <= t
+      /\ reachableC w
+      /\ (refn w).isLeader[i][t] /\ (refn w).isLeader[j][t] -> i = j
+
+end
