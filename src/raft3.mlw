@@ -1,0 +1,222 @@
+(* ============================================================
+   Raft with Asynchronous Message Passing Network
+   ============================================================ *)
+
+module Raft
+
+  use int.Int
+  use map.Map
+  use map.Const
+
+  (* ===========================================================
+     1.  TYPES & CONSTANTS
+     =========================================================== *)
+
+  type node = int
+  type role = Follower | Candidate | Leader
+
+  val constant n_nodes : int
+  axiom n_nodes_pos : n_nodes >= 2
+  predicate valid_node (i : node) = 0 <= i < n_nodes
+
+  type quorum
+  predicate member node quorum
+  val constant default_quorum : quorum
+  axiom quorum_overlap :
+    forall q1 q2 : quorum.
+      exists i : node. valid_node i /\ member i q1 /\ member i q2
+      
+  (* ===========================================================
+     2.  WORLD STATE
+     =========================================================== *)
+
+  type world = {
+    cur_term         : map node int;
+    role             : map node role;
+    vote_term        : map node int;
+    voted_for        : map node node;
+    net_req_vote     : map (node, node, int) bool; 
+    net_vote_granted : map (node, node, int) bool; 
+    votes            : map (node, node, int) bool; 
+    ldr_quorum       : map node quorum;  
+  }
+
+  predicate initWorld_p (w : world) =
+    w.cur_term         = const 0              /\
+    w.role             = const Follower       /\
+    w.vote_term        = const (-1)           /\
+    w.voted_for        = const 0              /\
+    w.net_req_vote     = const false          /\
+    w.net_vote_granted = const false          /\
+    w.votes            = const false          /\
+    w.ldr_quorum       = const default_quorum
+
+  let ghost predicate initWorld (w : world) = initWorld_p w
+
+  (* ===========================================================
+     3.  INDUCTIVE INVARIANT
+     =========================================================== *)
+
+  predicate inv_sanity (w : world) =
+    forall i : node. valid_node i -> w.cur_term[i] >= 0 /\ w.vote_term[i] >= -1
+
+  predicate inv_vote_le_term (w : world) =
+    forall i : node. valid_node i -> w.vote_term[i] <= w.cur_term[i]
+
+  predicate inv_votes_concrete (w : world) =
+    forall v c : node. forall t : int.
+      valid_node v -> valid_node c -> t >= 0 -> w.votes[(v, c, t)] ->
+        w.vote_term[v] >= t /\ (w.vote_term[v] = t -> w.voted_for[v] = c)
+
+  predicate inv_vote_once (w : world) =
+    forall v c1 c2 : node. forall t : int.
+      valid_node v -> valid_node c1 -> valid_node c2 -> t >= 0 ->
+        w.votes[(v, c1, t)] -> w.votes[(v, c2, t)] -> c1 = c2
+
+  predicate inv_network_votes (w : world) =
+    forall v c : node. forall t : int.
+      valid_node v -> valid_node c -> t >= 0 ->
+        w.net_vote_granted[(v, c, t)] -> w.votes[(v, c, t)]
+
+  (* FIX: Added `valid_node v` restriction so the solver doesn't panic *)
+  predicate inv_leader_quorum (w : world) =
+    forall ldr : node. valid_node ldr -> w.role[ldr] = Leader ->
+      (forall v : node. valid_node v -> member v w.ldr_quorum[ldr] -> w.votes[(v, ldr, w.cur_term[ldr])])
+
+  predicate inv_concrete_votes (w : world) =
+    forall v : node. valid_node v -> w.vote_term[v] >= 0 ->
+      w.votes[(v, w.voted_for[v], w.vote_term[v])]
+
+  predicate inv (w : world) =
+    inv_sanity w /\ inv_vote_le_term w /\ inv_votes_concrete w /\ 
+    inv_vote_once w /\ inv_network_votes w /\ inv_leader_quorum w /\ inv_concrete_votes w
+
+  (* ===========================================================
+     4.  ACTIONS 
+     =========================================================== *)
+
+  predicate timeout_enbld (w : world) (i : node) =
+    valid_node i /\ (w.role[i] = Follower \/ w.role[i] = Candidate)
+
+  (* FIX: `requires { inv w }` gives the solver the invariant inside the function *)
+  let ghost function timeout (w : world) (i : node) : world
+    requires { inv w }
+    requires { timeout_enbld w i }
+    ensures  { inv result }
+  = let t = w.cur_term[i] + 1 in
+    { w with
+      cur_term         = w.cur_term[i <- t];
+      role             = w.role[i <- Candidate];
+      vote_term        = w.vote_term[i <- t];
+      voted_for        = w.voted_for[i <- i];
+      votes            = w.votes[(i, i, t) <- true];
+      net_vote_granted = w.net_vote_granted[(i, i, t) <- true];
+    }
+
+  predicate send_ReqVote_enbld (w : world) (i j : node) =
+    valid_node i /\ valid_node j /\ i <> j /\ w.role[i] = Candidate
+
+  let ghost function send_ReqVote (w : world) (i j : node) : world
+    requires { inv w }
+    requires { send_ReqVote_enbld w i j }
+    ensures  { inv result }
+  = { w with net_req_vote = w.net_req_vote[(i, j, w.cur_term[i]) <- true] }
+
+  predicate handle_ReqVote_enbld (w : world) (i j : node) (t : int) =
+    valid_node i /\ valid_node j /\ i <> j /\
+    w.net_req_vote[(j, i, t)] /\    
+    w.vote_term[i] < t /\           
+    w.cur_term[i] <= t              
+
+  let ghost function handle_ReqVote (w : world) (i j : node) (t : int) : world
+    requires { inv w }
+    requires { handle_ReqVote_enbld w i j t }
+    ensures  { inv result }
+  = 
+    (* Hint 1: Prove node i has no conflicting votes in term t *)
+    assert { forall c: node. valid_node c -> not w.votes[(i, c, t)] };
+    
+    let w_next = { w with
+      cur_term         = w.cur_term[i <- t];
+      role             = w.role[i <- Follower];  (* THE PROTOCOL BUG FIX! *)
+      vote_term        = w.vote_term[i <- t];
+      voted_for        = w.voted_for[i <- j];
+      votes            = w.votes[(i, j, t) <- true];
+      net_vote_granted = w.net_vote_granted[(i, j, t) <- true];
+    } in
+
+    (* Hint 2: Prove that after the update, inv_vote_once still holds for node i *)
+    assert { forall c1 c2: node. valid_node c1 -> valid_node c2 -> 
+             w_next.votes[(i, c1, t)] -> w_next.votes[(i, c2, t)] -> c1 = c2 };
+
+    w_next
+
+  (* FIX: Added `valid_node v` restriction here as well *)
+  predicate becomeLeader_enbld (w : world) (i : node) (q : quorum) =
+    valid_node i /\ w.role[i] = Candidate /\
+    (forall v : node. valid_node v -> member v q -> w.net_vote_granted[(v, i, w.cur_term[i])])
+
+  let ghost function becomeLeader (w : world) (i : node) (q : quorum) : world
+    requires { inv w }
+    requires { becomeLeader_enbld w i q }
+    ensures  { inv result }
+  = 
+    assert { forall v: node. valid_node v -> member v q -> w.votes[(v, i, w.cur_term[i])] };
+    { w with 
+      role       = w.role[i <- Leader];
+      ldr_quorum = w.ldr_quorum[i <- q];
+    }
+
+  (* ===========================================================
+     5.  TRANSITION RELATION & INDUCTIVENESS
+     =========================================================== *)
+
+  inductive stepind world world =
+    | step_timeout : forall w i. timeout_enbld w i -> stepind w (timeout w i)
+    | step_send    : forall w i j. send_ReqVote_enbld w i j -> stepind w (send_ReqVote w i j)
+    | step_handle  : forall w i j t. handle_ReqVote_enbld w i j t -> stepind w (handle_ReqVote w i j t)
+    | step_become  : forall w i q. becomeLeader_enbld w i q -> stepind w (becomeLeader w i q)
+
+  let ghost predicate step (w1 w2 : world) = stepind w1 w2
+
+  clone export inductiveness.Inductiveness with
+    type world, predicate inv, val step, val initWorld
+
+  (* ===========================================================
+     6.  SAFETY THEOREMS
+     =========================================================== *)
+
+  lemma vote_once :
+    forall w : world. inv w ->
+    forall v c1 c2 : node. forall t : int.
+      valid_node v -> valid_node c1 -> valid_node c2 -> t >= 0 ->
+        w.votes[(v, c1, t)] -> w.votes[(v, c2, t)] -> c1 = c2
+
+  (* FIX: Added `valid_node v` restriction to match invariant *)
+  lemma leader_quorum :
+    forall w : world. inv w ->
+    forall ldr : node. valid_node ldr ->
+      w.role[ldr] = Leader ->
+        exists q : quorum. forall v : node. valid_node v -> member v q -> w.votes[(v, ldr, w.cur_term[ldr])]
+  
+  let lemma leader_unique_proof (w: world) (i j: node)
+    requires { inv w } requires { valid_node i /\ valid_node j }
+    requires { w.role[i] = Leader } requires { w.role[j] = Leader }
+    requires { w.cur_term[i] = w.cur_term[j] }
+    ensures  { i = j }
+  = let t = w.cur_term[i] in
+    let qi = w.ldr_quorum[i] in let qj = w.ldr_quorum[j] in
+    assert { inv_leader_quorum w }; assert { inv_vote_once w };
+    assert { forall v: node. valid_node v -> member v qi -> w.votes[(v, i, t)] };
+    assert { forall v: node. valid_node v -> member v qj -> w.votes[(v, j, t)] };
+    assert { exists v: node. valid_node v /\ member v qi /\ member v qj };
+    assert { exists v: node. valid_node v /\ w.votes[(v, i, t)] /\ w.votes[(v, j, t)] };
+    assert { i = j }
+
+  goal election_safety :
+    forall w: world. reachable w ->
+    forall i j: node.
+      valid_node i -> valid_node j ->
+        w.role[i] = Leader -> w.role[j] = Leader -> w.cur_term[i] = w.cur_term[j] ->
+          i = j
+end
