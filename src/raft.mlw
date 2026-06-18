@@ -40,11 +40,7 @@ module Raft
         vote      : map node vote;
         voteCount : map node int;
     }
-
-    (*Predicados auxiliares com estado*)
-    predicate is_leader (w:world) (i:node) =
-        w.role[i] = Leader
-
+    
     (*Estado inicial*)
     predicate initWorld_p (w:world) =
         forall n. valid_node n ->
@@ -54,13 +50,25 @@ module Raft
             w.voteCount[n] = 0
     let ghost predicate initWorld (w:world) = initWorld_p w
 
-    (*Invariante indutivo*) 
-    predicate inv (w:world) =
+    (*Predicados auxiliares com estado*)
+    predicate is_leader (w:world) (i:node) =
+        w.role[i] = Leader
+    predicate valid_state (w:world) =
+        forall n. valid_node n ->
+            valid_term w.term[n] /\
+            valid_vote w.vote[n] /\
+            w.voteCount[n] >= 0
+    (*Leader uniqueness: for any term, at most one node is leader.*)
+    predicate leader_uniqueness (w:world) =
         forall i j. valid_node i /\ valid_node j ->
             is_leader w i ->
             is_leader w j ->
             w.term[i] = w.term[j] ->
             i = j
+
+    (*Invariantes indutivos*)
+    predicate inv (w:world) =
+        valid_state w /\ leader_uniqueness w
 
     (*Ações*)
     predicate act_enbld (w:world) (h:node) =
@@ -86,5 +94,11 @@ module Raft
         predicate inv,
         val step,
         val initWorld
+    
+    (* Monotonicidade de term*)
+    lemma term_monotonic:
+        forall w1 w2. step w1 w2 ->
+        forall n. valid_node n ->
+            w1.term[n] <= w2.term[n]
 
 end
