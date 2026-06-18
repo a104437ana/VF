@@ -3,6 +3,9 @@ module Raft
     use int.Int
     use list.List
     use list.Append
+    use list.Mem
+    use list.Length
+    use option.Option
     use map.Map
 
     type node = int
@@ -12,40 +15,126 @@ module Raft
     val function id node : id
     axiom uniqueIds : forall i j :node. id i = id j <-> i=j
 
-    type msg = node
-    axiom arroz : forall m: msg. 0 <= m < n_nodes
+    type msg_type = RequestVoteRequest | RequestVoteResponse
+    type node_state = Follower | Candidate | Leader
+
+    type msg = {
+        mtype: msg_type;
+        mterm: int;
+        msrc: id;
+    }
+
+    axiom nodeRepresentable : forall m: msg. 0 <= m.msrc < n_nodes
 
     type world = {
         inMsgs: map node (list msg);
+        state: map node node_state;
+        votedFor: map node (list node);
+        votesGranted: map node (list node);
+        currentTerm: map node int;
     }
 
     predicate initWorld_p (w:world) = 
-    forall n :node. 0<=n<n_nodes -> w.inMsgs[n] = Nil 
+    forall n :node. 0<=n<n_nodes -> w.inMsgs[n] = Nil /\ w.state[n] = Candidate /\ w.votedFor[n] = Nil /\ w.votesGranted[n] = Nil /\ w.currentTerm[n] = 1
 
     let ghost predicate initWorld (w:world) = initWorld_p w
 
+    predicate majority (k:list node) = length k * 3 > n_nodes
+
+    predicate inv (w:world) =
+    (forall i j k :node. 0 <= i < n_nodes -> 0 <= j < n_nodes -> 0 <= k < n_nodes -> mem j (w.votedFor[i]) -> mem k (w.votedFor[i]) -> j = k)
+    /\
+    (* vote msg -> votedfor *)
+    (forall i v :node, m :msg. 0<=i<n_nodes -> 0<=v<n_nodes ->
+      mem m w.inMsgs[i] -> 
+      m.mtype = RequestVoteResponse -> 
+      m.msrc = id v ->
+      mem i w.votedFor[v]
+    )
+    /\
+    (* votesgranted -> votedfor *)
+    (forall i v :node. 0<=i<n_nodes -> 0<=v<n_nodes -> mem v w.votesGranted[i] -> mem i w.votedFor[v])
+    /\
+    (forall w :world, i :node. 0 <= i < n_nodes -> w.state[i] = Leader -> majority w.votesGranted[i])
+
     predicate requestVote_enbld (w:world) (i:node) (j:node) = 
-    0 <= i < n_nodes /\ 0 <= j < n_nodes
+    0 <= i < n_nodes /\ 0 <= j < n_nodes 
+    /\ w.state[i] = Candidate
 
     let ghost function requestVote (w:world) (i:node) (j:node) : world
         requires { requestVote_enbld w i j }
-    = { inMsgs = w.inMsgs[j <- w.inMsgs[j] ++ (Cons (id i) Nil)] }
+        ensures { inv w -> inv result }
+    = { inMsgs = w.inMsgs[j <- w.inMsgs[j] ++ (Cons {mtype = RequestVoteRequest; mterm = w.currentTerm[i]; msrc = (id i)} Nil)]; state = w.state; votedFor = w.votedFor; votesGranted = w.votesGranted; currentTerm = w.currentTerm }
 
-    predicate handleRequestVoteRequest_enbld (w:world) (i:node) (j:node) (m:msg) = 
+    predicate becomeLeader_enbld (w:world) (i:node) =
+    0 <= i < n_nodes 
+    /\ w.state[i] = Candidate 
+    /\ majority w.votesGranted[i]
+
+    let ghost function becomeLeader (w:world) (i:node) : world
+        requires { becomeLeader_enbld w i }
+        ensures { inv w -> inv result }
+    = { inMsgs = w.inMsgs; state = w.state[i <- Leader]; votedFor = w.votedFor; votesGranted = w.votesGranted; currentTerm = w.currentTerm }
+
+    predicate handleRequestVoteRequest_enbld (w:world) (i:node) (j:node) = 
     0 <= i < n_nodes /\ 0 <= j < n_nodes
 
-    let ghost function handleRequestVoteRequest (w:world) (i:node) (j:node) (m:msg) : world
-        requires { handleRequestVoteRequest_enbld w i j m }
-    = { inMsgs = w.inMsgs }
+    let ghost function handleRequestVoteRequest (w:world) (i:node) (j:node) : world
+        requires { handleRequestVoteRequest_enbld w i j }
+        ensures { inv w -> inv result }
+    = match w.votedFor i with
+        | Nil ->
+            { inMsgs = w.inMsgs[j <- w.inMsgs[j] ++ (Cons {mtype = RequestVoteResponse; mterm = w.currentTerm[i]; msrc = (id i)} Nil)]; state = w.state; votedFor = w.votedFor[i <- Cons j Nil]; votesGranted = w.votesGranted; currentTerm = w.currentTerm }
+        | Cons v t -> w
+        end
+
+    predicate handleRequestVoteResponse_enbld (w:world) (i:node) (j:node) =
+    0 <= i < n_nodes /\ 0 <= j < n_nodes
+
+    let ghost function handleRequestVoteResponse (w:world) (i:node) (j:node) : world
+        requires { handleRequestVoteResponse_enbld w i j }
+        ensures { inv w -> inv result }
+    = { inMsgs = w.inMsgs; state = w.state; votedFor = w.votedFor; votesGranted = w.votesGranted[i <- Cons j w.votesGranted[i]]; currentTerm = w.currentTerm }
 
     predicate receive_enbld (w:world) (i:node) =
     0 <= i < n_nodes /\ not (w.inMsgs[i] = Nil)
 
     let ghost function receive (w:world) (i:node) : world
         requires { receive_enbld w i }
+        ensures { inv w -> inv result }
     = match w.inMsgs[i] with
         | Nil -> absurd
-        | Cons m t -> let new_w = { inMsgs = w.inMsgs[i <- t] } in
-            handleRequestVoteRequest new_w i m m
+        | Cons m t -> 
+            let new_w = { inMsgs = w.inMsgs[i <- t]; state = w.state; votedFor = w.votedFor; votesGranted = w.votesGranted; currentTerm = w.currentTerm } in
+            let j = m.msrc in 
+                match m.mtype with
+                  | RequestVoteRequest -> handleRequestVoteRequest new_w i j
+                  | RequestVoteResponse -> handleRequestVoteResponse new_w i j
+                end
       end
+
+    inductive stepind world world =
+        | request_vote : forall w :world, i :node, j :node.
+            requestVote_enbld w i j -> stepind w (requestVote w i j)
+        | become_leader : forall w :world, i :node.
+            becomeLeader_enbld w i -> stepind w (becomeLeader w i)
+        | receive_msg : forall w :world, i :node.
+            receive_enbld w i -> stepind w (receive w i)
+
+    let ghost predicate step (w1:world) (w2:world) = stepind w1 w2 
+
+    (* proof of inductiveness 
+    *)
+    clone export inductiveness.Inductiveness with
+        type world,
+        predicate inv,
+        val step,
+        val initWorld
+
+    (* Safety Property *)
+    goal uniqueLeader :
+        forall w :world, i j :node. reachable w ->
+        0 <= i < n_nodes -> 0 <= j < n_nodes -> w.state[i] = Leader -> w.state[j] = Leader  ->
+            i = j
+
 end
