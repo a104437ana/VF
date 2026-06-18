@@ -1,0 +1,37 @@
+module Raft
+
+    (*Imports*)
+    use int.Int
+    use map.Map
+
+    (*Tipos*)
+    type node = int
+    type term = int
+    type role =
+        | Follower
+        | Candidate
+        | Leader
+    
+    (*Constantes*)
+    val constant n_nodes : int
+    axiom n_nodes_ax : 2 <= n_nodes
+
+    (*Predicados auxiliares*)
+    predicate valid_node (n:node) =
+        0 <= n < n_nodes
+    predicate valid_term (t:term) =
+        t >= 0
+    predicate valid_vote (v:int) =
+        v = -1 \/ valid_node v
+    predicate majority (k:int) =
+        k > n_nodes / 2
+    
+    (*Estado*)
+    type world = {
+        currentTerm  : map node term;
+        role         : map node role;
+        votedFor     : map node int;
+        votedForTerm : map node term;
+        voteCount    : map node int;
+    }
+end
