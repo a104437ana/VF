@@ -12,17 +12,13 @@ module RaftTerms
     type node = int
     val constant n_nodes : int
     
-    type id = int
-    val function id node : id
-    axiom uniqueIds : forall i j :node. id i = id j <-> i=j
-
     type msg_type = RequestVoteRequest | RequestVoteResponse
     type node_state = Follower | Candidate | Leader
 
     type msg = {
         mtype: msg_type;
         mterm: int;
-        msrc: id;
+        msrc: node;
     }
 
     axiom nodeRepresentable : forall m: msg. 0 <= m.msrc < n_nodes
@@ -105,7 +101,7 @@ module RaftTerms
         { inMsgs      = w.inMsgs[j <- w.inMsgs[j] ++
                             (Cons { mtype = RequestVoteRequest;
                                     mterm = w.currentTerm[i];
-                                    msrc  = id i } Nil)];
+                                    msrc  = i } Nil)];
           state        = w.state;
           votedFor     = w.votedFor;
           votesGranted = w.votesGranted;
@@ -138,7 +134,7 @@ module RaftTerms
         0 <= i < n_nodes /\ 0 <= j < n_nodes
         /\ not w.inMsgs[i] = Nil
         /\ (hd w.inMsgs[i]).mtype = RequestVoteRequest
-        /\ (hd w.inMsgs[i]).msrc  = id j
+        /\ (hd w.inMsgs[i]).msrc  = j
         (* only handle messages for the current term *)
         /\ (hd w.inMsgs[i]).mterm = w.currentTerm[i]
 
@@ -156,7 +152,7 @@ module RaftTerms
                 { inMsgs      = newMsgs[j <- newMsgs[j] ++
                                     (Cons { mtype = RequestVoteResponse;
                                             mterm = w.currentTerm[i];
-                                            msrc  = id i } Nil)];
+                                            msrc  = i } Nil)];
                   state        = w.state;
                   votedFor     = w.votedFor[(i, w.currentTerm[i]) <- Cons j Nil];
                   votesGranted = w.votesGranted;
@@ -179,8 +175,7 @@ module RaftTerms
         0 <= i < n_nodes /\ 0 <= j < n_nodes
         /\ not w.inMsgs[i] = Nil
         /\ (hd w.inMsgs[i]).mtype = RequestVoteResponse
-        /\ (hd w.inMsgs[i]).msrc  = id j
-        (* The message carries the term in which the vote was cast *)
+        /\ (hd w.inMsgs[i]).msrc  = j
         /\ (hd w.inMsgs[i]).mterm = w.currentTerm[i]
         (* The sender j must have recorded voting for i in that term *)
         /\ mem i w.votedFor[j, (hd w.inMsgs[i]).mterm]
@@ -237,6 +232,35 @@ module RaftTerms
     (* Safety Property: at most one leader per term                        *)
     (* ------------------------------------------------------------------ *)
 
+    (* Step 1: both leaders have majority of votesGranted in term t        *)
+    lemma twoLeaders_haveMajorities :
+        forall w : world, i j : node, t : int.
+            inv w ->
+            0 <= i < n_nodes ->
+            0 <= j < n_nodes ->
+            0 <= t ->
+            w.state[i] = Leader ->
+            w.state[j] = Leader ->
+            w.currentTerm[i] = t ->
+            w.currentTerm[j] = t ->
+            majority w.votesGranted[i, t] /\ majority w.votesGranted[j, t]
+
+    (* Step 2: a common voter x has voted for both i and j in term t       *)
+    lemma twoLeaders_commonVoter :
+        forall w : world, i j : node, t : int.
+            inv w ->
+            0 <= i < n_nodes ->
+            0 <= j < n_nodes ->
+            0 <= t ->
+            w.state[i] = Leader ->
+            w.state[j] = Leader ->
+            w.currentTerm[i] = t ->
+            w.currentTerm[j] = t ->
+            exists x : node. 0 <= x < n_nodes
+                /\ mem i w.votedFor[x, t]
+                /\ mem j w.votedFor[x, t]
+
+    (* Step 3: votedFor is singleton, so i = j                             *)
     goal uniqueLeader :
         forall w : world, i j : node, t : int.
             reachable w ->
