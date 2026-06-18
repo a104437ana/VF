@@ -3,14 +3,18 @@ module Raft
     (*Imports*)
     use int.Int
     use map.Map
+    use int.EuclideanDivision
 
     (*Tipos*)
     type node = int
-    type term = int
     type role =
         | Follower
         | Candidate
         | Leader
+    type term = int
+    type vote =
+        | NoVote
+        | Vote node term
     
     (*Constantes*)
     val constant n_nodes : int
@@ -21,17 +25,66 @@ module Raft
         0 <= n < n_nodes
     predicate valid_term (t:term) =
         t >= 0
-    predicate valid_vote (v:int) =
-        v = -1 \/ valid_node v
+    predicate valid_vote (v:vote) =
+        match v with
+            | NoVote -> true
+            | Vote n t -> valid_node n /\ valid_term t
+        end
     predicate majority (k:int) =
-        k > n_nodes / 2
+        k > div n_nodes 2
     
     (*Estado*)
     type world = {
-        currentTerm  : map node term;
-        role         : map node role;
-        votedFor     : map node int;
-        votedForTerm : map node term;
-        voteCount    : map node int;
+        term      : map node term;
+        role      : map node role;
+        vote      : map node vote;
+        voteCount : map node int;
     }
+
+    (*Predicados auxiliares com estado*)
+    predicate is_leader (w:world) (i:node) =
+        w.role[i] = Leader
+
+    (*Estado inicial*)
+    predicate initWorld_p (w:world) =
+        forall n. valid_node n ->
+            w.term[n] = 0 /\
+            w.role[n] = Follower /\
+            w.vote[n] = NoVote /\
+            w.voteCount[n] = 0
+    let ghost predicate initWorld (w:world) = initWorld_p w
+
+    (*Invariante indutivo*) 
+    predicate inv (w:world) =
+        forall i j. valid_node i /\ valid_node j ->
+            is_leader w i ->
+            is_leader w j ->
+            w.term[i] = w.term[j] ->
+            i = j
+
+    (*Ações*)
+    predicate act_enbld (w:world) (h:node) =
+        valid_node h /\
+        forall i. valid_node i ->
+            w.role[i] <> Leader
+
+    let ghost function act (w:world) (h:node) : world
+        requires { act_enbld w h }
+        ensures  { inv w -> inv result }
+    = { w with role = w.role[h <- Leader] }
+
+    (*Relação de transição*)
+    inductive stepind world world =
+        | step_msg : forall w n.
+            act_enbld w n -> stepind w (act w n)
+
+    let ghost predicate step (w1:world) (w2:world) = stepind w1 w2 
+
+    (*Prova de indução*)
+    clone export inductiveness.Inductiveness with
+        type world,
+        predicate inv,
+        val step,
+        val initWorld
+
 end
