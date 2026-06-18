@@ -1,0 +1,51 @@
+module Raft
+
+    use int.Int
+    use list.List
+    use list.Append
+    use map.Map
+
+    type node = int
+    val constant n_nodes : int
+    
+    type id = int
+    val function id node : id
+    axiom uniqueIds : forall i j :node. id i = id j <-> i=j
+
+    type msg = node
+    axiom arroz : forall m: msg. 0 <= m < n_nodes
+
+    type world = {
+        inMsgs: map node (list msg);
+    }
+
+    predicate initWorld_p (w:world) = 
+    forall n :node. 0<=n<n_nodes -> w.inMsgs[n] = Nil 
+
+    let ghost predicate initWorld (w:world) = initWorld_p w
+
+    predicate requestVote_enbld (w:world) (i:node) (j:node) = 
+    0 <= i < n_nodes /\ 0 <= j < n_nodes
+
+    let ghost function requestVote (w:world) (i:node) (j:node) : world
+        requires { requestVote_enbld w i j }
+    = { inMsgs = w.inMsgs[j <- w.inMsgs[j] ++ (Cons (id i) Nil)] }
+
+    predicate handleRequestVoteRequest_enbld (w:world) (i:node) (j:node) (m:msg) = 
+    0 <= i < n_nodes /\ 0 <= j < n_nodes
+
+    let ghost function handleRequestVoteRequest (w:world) (i:node) (j:node) (m:msg) : world
+        requires { handleRequestVoteRequest_enbld w i j m }
+    = { inMsgs = w.inMsgs }
+
+    predicate receive_enbld (w:world) (i:node) =
+    0 <= i < n_nodes /\ not (w.inMsgs[i] = Nil)
+
+    let ghost function receive (w:world) (i:node) : world
+        requires { receive_enbld w i }
+    = match w.inMsgs[i] with
+        | Nil -> absurd
+        | Cons m t -> let new_w = { inMsgs = w.inMsgs[i <- t] } in
+            handleRequestVoteRequest new_w i m m
+      end
+end

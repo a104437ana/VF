@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE why3session PUBLIC "-//Why3//proof session v5//EN"
+"https://www.why3.org/why3session.dtd">
+<why3session shape_version="6">
+<prover id="0" name="Alt-Ergo" version="2.6.2" timelimit="5" steplimit="0" memlimit="1000"/>
+<prover id="1" name="Z3" version="4.13.3" timelimit="5" steplimit="0" memlimit="1000"/>
+<prover id="2" name="CVC4" version="1.8" timelimit="5" steplimit="0" memlimit="1000"/>
+<file format="whyml" proved="true">
+<path name=".."/><path name="raft.mlw"/>
+<theory name="Raft" proved="true">
+ <goal name="requestVote&#39;vc" expl="VC for requestVote" proved="true">
+ <proof prover="1"><result status="valid" time="0.003725" steps="845"/></proof>
+ </goal>
+ <goal name="handleRequestVoteRequest&#39;vc" expl="VC for handleRequestVoteRequest" proved="true">
+ <proof prover="0"><result status="valid" time="0.012075" steps="0"/></proof>
+ </goal>
+ <goal name="receive&#39;vc" expl="VC for receive" proved="true">
+ <proof prover="0" timelimit="1" obsolete="true"><result status="timeout" time="1.000000" steps="17163"/></proof>
+ <proof prover="1" timelimit="1" obsolete="true"><result status="timeout" time="0.678907" steps="1631723"/></proof>
+ <proof prover="2" timelimit="1" obsolete="true"><result status="timeout" time="1.000000" steps="96611"/></proof>
+ <transf name="split_vc" >
+  <goal name="receive&#39;vc.0" expl="unreachable point">
+  <proof prover="0"><undone/></proof>
+  <proof prover="1"><undone/></proof>
+  <proof prover="2"><undone/></proof>
+  </goal>
+  <goal name="receive&#39;vc.1" expl="precondition">
+  <proof prover="0" memlimit="2000" obsolete="true"><result status="timeout" time="5.000000" steps="49442"/></proof>
+  <proof prover="1" memlimit="2000" obsolete="true"><result status="timeout" time="4.036606" steps="8300557"/></proof>
+  <proof prover="2" memlimit="2000" obsolete="true"><result status="timeout" time="5.000000" steps="342899"/></proof>
+  <transf name="inline_goal" >
+   <goal name="receive&#39;vc.1.0" expl="precondition">
+   <transf name="split_all_full" >
+    <goal name="receive&#39;vc.1.0.0" expl="VC for receive">
+    <proof prover="0"><undone/></proof>
+    <proof prover="1"><undone/></proof>
+    <proof prover="2"><undone/></proof>
+    </goal>
+    <goal name="receive&#39;vc.1.0.1" expl="VC for receive">
+    <proof prover="0"><undone/></proof>
+    <proof prover="1"><undone/></proof>
+    <proof prover="2"><undone/></proof>
+    </goal>
+    <goal name="receive&#39;vc.1.0.2" expl="VC for receive">
+    <proof prover="0" memlimit="2000" obsolete="true"><result status="timeout" time="5.000000" steps="45359"/></proof>
+    <proof prover="1" memlimit="2000" obsolete="true"><result status="timeout" time="4.014696" steps="7192865"/></proof>
+    <proof prover="2" memlimit="2000" obsolete="true"><result status="unknown" time="0.057835" steps="5885"/></proof>
+    <transf name="inline_goal" >
+     <goal name="receive&#39;vc.1.0.2.0" expl="VC for receive">
+     <proof prover="0"><undone/></proof>
+     <proof prover="1"><undone/></proof>
+     <proof prover="2"><undone/></proof>
+     </goal>
+    </transf>
+    </goal>
+    <goal name="receive&#39;vc.1.0.3" expl="VC for receive">
+    <proof prover="0"><undone/></proof>
+    <proof prover="1"><undone/></proof>
+    <proof prover="2"><undone/></proof>
+    </goal>
+    <goal name="receive&#39;vc.1.0.4" expl="VC for receive">
+    <proof prover="0" memlimit="2000"><result status="timeout" time="5.000000" steps="49918"/></proof>
+    <proof prover="1" memlimit="2000"><result status="timeout" time="3.867664" steps="7310374"/></proof>
+    <proof prover="2" memlimit="2000"><result status="unknown" time="0.060188" steps="6787"/></proof>
+    <transf name="inline_goal" >
+     <goal name="receive&#39;vc.1.0.4.0" expl="VC for receive">
+     <proof prover="0"><undone/></proof>
+     <proof prover="1"><undone/></proof>
+     <proof prover="2"><undone/></proof>
+     </goal>
+    </transf>
+    </goal>
+    <goal name="receive&#39;vc.1.0.5" expl="VC for receive">
+    <proof prover="0"><undone/></proof>
+    <proof prover="1"><undone/></proof>
+    <proof prover="2"><undone/></proof>
+    </goal>
+   </transf>
+   </goal>
+  </transf>
+  </goal>
+ </transf>
+ <transf name="split_vc" proved="true" >
+  <goal name="receive&#39;vc.0" expl="unreachable point" proved="true">
+  <proof prover="0"><result status="valid" time="0.021485" steps="7"/></proof>
+  </goal>
+  <goal name="receive&#39;vc.1" expl="precondition" proved="true">
+  <proof prover="0" memlimit="2000" obsolete="true"><result status="timeout" time="5.000000" steps="50201"/></proof>
+  <proof prover="1" memlimit="2000" obsolete="true"><result status="timeout" time="4.058060" steps="7926514"/></proof>
+  <proof prover="2" memlimit="2000" obsolete="true"><result status="timeout" time="5.000000" steps="358671"/></proof>
+  <transf name="inline_goal" proved="true" >
+   <goal name="receive&#39;vc.1.0" expl="precondition" proved="true">
+   <transf name="split_all_full" proved="true" >
+    <goal name="receive&#39;vc.1.0.0" expl="VC for receive" proved="true">
+    <proof prover="2"><result status="valid" time="0.007969" steps="3812"/></proof>
+    </goal>
+    <goal name="receive&#39;vc.1.0.1" expl="VC for receive" proved="true">
+    <proof prover="0"><result status="valid" time="0.013099" steps="8"/></proof>
+    </goal>
+    <goal name="receive&#39;vc.1.0.2" expl="VC for receive" proved="true">
+    <proof prover="0" memlimit="2000" obsolete="true"><result status="timeout" time="5.000000" steps="41755"/></proof>
+    <proof prover="1" memlimit="2000" obsolete="true"><result status="timeout" time="4.029849" steps="5299948"/></proof>
+    <proof prover="2" memlimit="2000" obsolete="true"><result status="unknown" time="0.058229" steps="6787"/></proof>
+    <transf name="inline_goal" proved="true" >
+     <goal name="receive&#39;vc.1.0.2.0" expl="VC for receive" proved="true">
+     <proof prover="0"><result status="valid" time="0.019864" steps="103"/></proof>
+     </goal>
+    </transf>
+    </goal>
+    <goal name="receive&#39;vc.1.0.3" expl="VC for receive" proved="true">
+    <proof prover="0"><result status="valid" time="0.020000" steps="89"/></proof>
+    </goal>
+   </transf>
+   </goal>
+  </transf>
+  </goal>
+ </transf>
+ </goal>
+</theory>
+</file>
+</why3session>
