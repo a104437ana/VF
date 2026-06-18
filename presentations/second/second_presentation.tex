@@ -2,6 +2,7 @@
 \usepackage{graphicx}
 \usepackage{listings}
 \usepackage{xcolor}
+\usepackage{tikz}
 \lstset{
   basicstyle=\ttfamily\small,
   breaklines=true,
@@ -104,6 +105,99 @@ w.currentTerm[n] = 1 /\ w.state[n] = Follower /\ w.votedFor[n, t] = Nil /\ w.vot
 
 let ghost predicate initWorld (w:world) = initWorld_p w
 \end{lstlisting}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Property Verification in Why3}
+\begin{columns}[T]
+    \begin{column}{0.60\textwidth}
+      \textbf{Unique Leader Proof}
+      \vspace{1em}
+      
+      $w.state[i] = \text{Leader} \;\wedge\; w.state[j] = \text{Leader}$
+      
+      \vspace{0.4em}
+      \centering{\small $\downarrow$ \{Used (1)\}}
+      \vspace{0.4em}
+      
+      \raggedright
+      $\text{major } w.votesGranted[i] \;\wedge\; \text{major } w.votesGranted[j]$
+      
+      \vspace{0.4em}
+      \centering{\small $\downarrow$ \{Used (2)\}}
+      \vspace{0.4em}
+      
+      \raggedright
+      $x \in w.votesGranted[i] \;\wedge\; x \in w.votesGranted[j]$
+      
+      \vspace{0.4em}
+      \centering{\small $\downarrow$ \{Used (3)\}}
+      \vspace{0.4em}
+      
+      \raggedright
+      $i \in w.votedFor[x] \;\wedge\; j \in w.votedFor[x] \implies i = j$ \\
+      \vspace{0.9em}
+      \textbf{Result:} Thus, $i = j$.
+    \end{column}
+
+    % Right Column: Formal Reference Formulas
+    \begin{column}{0.40\textwidth}
+      \textbf{Formulas Used}
+      \vspace{0.5em}
+      
+      \small
+      % Formula 1 Block
+      $\left\{
+      \begin{aligned}
+        &\textbf{(1) Leader Quorum Invariant:} \\
+        &\forall w, i. \; 0 \le i < n\_nodes \implies \\
+        &w.state[i] = \text{Leader} \implies \\
+        &\text{majority } w.votesGranted[i]
+      \end{aligned}
+      \right\}$
+      
+      \vspace{1.2em}
+      
+      % (2) Fixed Diagram Block wrapped securely inside a math box matrix
+      $\left\{
+      \begin{aligned}
+        &\textbf{(2) Quorum Intersection:} \\
+        &\vcenter{\hbox{\begin{tikzpicture}[scale=0.75]
+            % Rectangle 1 (Majority 1) - Translucent Blue
+            \fill[blue!30, opacity=0.6] (0,0) rectangle (2.2,1.0);
+            \draw[blue, thick] (0,0) rectangle (2.2,1.0);
+            
+            % Overlap Unit - The shared witness node x
+            \node at (1.7, 0.5) {\textbf{$x$}};
+            
+            % Rectangle 2 (Majority 2) - Translucent Orange
+            \fill[orange!30, opacity=0.6] (1.2,0) rectangle (3.4,1.0);
+            \draw[orange, thick] (1.2,0) rectangle (3.4,1.0);
+            
+            % Native Bracket 1 (Blue Majority)
+            \draw[blue, thick] (0,-0.1) -- (0,-0.2) -- (2.2,-0.2) -- (2.2,-0.1);
+            \node[blue] at (1.1, -0.45) {\tiny majority 1};
+            
+            % Native Bracket 2 (Orange Majority)
+            \draw[orange, thick] (1.2,-0.1) -- (1.2,-0.2) -- (3.4,-0.2) -- (3.4,-0.1);
+            \node[orange] at (2.3, -0.45) {\tiny majority 2};
+          \end{tikzpicture}}}
+      \end{aligned}
+      \right\}$
+      
+      \vspace{1.2em}
+      
+      % Invariant 3 Block
+      $\left\{
+      \begin{aligned}
+        &\textbf{(3) Votes Unique Invariant:} \\
+        &\forall i, j, k. \; j \in w.votedFor[i] \;\wedge\; \\
+        &k \in w.votedFor[i] \implies j = k
+      \end{aligned}
+      \right\}$
+    \end{column}
+  \end{columns}
 \end{frame}
 
 \section{Property Verification in Why3}
