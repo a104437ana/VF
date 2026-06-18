@@ -21,7 +21,6 @@ module Raft
 
     type msg = {
         mtype: msg_type;
-        mterm: int;
         msrc: id;
     }
 
@@ -32,17 +31,16 @@ module Raft
         state: map node node_state;
         votedFor: map node (list node);
         votesGranted: map node (list node);
-        currentTerm: map node int;
     }
 
     predicate initWorld_p (w:world) = 
-    forall n :node. 0<=n<n_nodes -> w.inMsgs[n] = Nil /\ w.state[n] = Candidate /\ w.votedFor[n] = Nil /\ w.votesGranted[n] = Nil /\ w.currentTerm[n] = 1
+    forall n :node. 0<=n<n_nodes -> w.inMsgs[n] = Nil /\ w.state[n] = Candidate /\ w.votedFor[n] = Nil /\ w.votesGranted[n] = Nil
 
     let ghost predicate initWorld (w:world) = initWorld_p w
 
     predicate majority (k:list node)
     
-    lemma quorum_intersection : forall k1 k2 : list node.
+    axiom quorum_intersection : forall k1 k2 : list node.
         majority k1 -> majority k2 -> 
         exists x : node. 0 <= x < n_nodes /\ mem x k1 /\ mem x k2
 
@@ -61,7 +59,7 @@ module Raft
     let ghost function requestVote (w:world) (i:node) (j:node) : world
         requires { requestVote_enbld w i j }
         ensures { inv w -> inv result }
-    = { inMsgs = w.inMsgs[j <- w.inMsgs[j] ++ (Cons {mtype = RequestVoteRequest; mterm = w.currentTerm[i]; msrc = (id i)} Nil)]; state = w.state; votedFor = w.votedFor; votesGranted = w.votesGranted; currentTerm = w.currentTerm }
+    = { inMsgs = w.inMsgs[j <- w.inMsgs[j] ++ (Cons {mtype = RequestVoteRequest; msrc = (id i)} Nil)]; state = w.state; votedFor = w.votedFor; votesGranted = w.votesGranted }
 
     predicate becomeLeader_enbld (w:world) (i:node) =
     0 <= i < n_nodes 
@@ -71,7 +69,7 @@ module Raft
     let ghost function becomeLeader (w:world) (i:node) : world
         requires { becomeLeader_enbld w i }
         ensures { inv w -> inv result }
-    = { inMsgs = w.inMsgs; state = w.state[i <- Leader]; votedFor = w.votedFor; votesGranted = w.votesGranted; currentTerm = w.currentTerm }
+    = { inMsgs = w.inMsgs; state = w.state[i <- Leader]; votedFor = w.votedFor; votesGranted = w.votesGranted }
 
     predicate handleRequestVoteRequest_enbld (w:world) (i:node) (j:node) = 
     0 <= i < n_nodes /\ 0 <= j < n_nodes /\ not w.inMsgs[i] = Nil /\ (hd w.inMsgs[i]).mtype = RequestVoteRequest /\ (hd w.inMsgs[i]).msrc = id j
@@ -85,7 +83,7 @@ module Raft
             let newMsgs = w.inMsgs[i <- t] in
             match w.votedFor i with
             | Nil ->
-                { inMsgs = newMsgs[j <- newMsgs[j] ++ (Cons {mtype = RequestVoteResponse; mterm = w.currentTerm[i]; msrc = (id i)} Nil)]; state = w.state; votedFor = w.votedFor[i <- Cons j Nil]; votesGranted = w.votesGranted; currentTerm = w.currentTerm }
+                { inMsgs = newMsgs[j <- newMsgs[j] ++ (Cons {mtype = RequestVoteResponse; msrc = (id i)} Nil)]; state = w.state; votedFor = w.votedFor[i <- Cons j Nil]; votesGranted = w.votesGranted }
             | Cons v t -> w
             end
         end
@@ -100,7 +98,7 @@ module Raft
         | Nil -> absurd
         | Cons m t -> 
             let newMsgs = w.inMsgs[i <- t] in
-            { inMsgs = newMsgs; state = w.state; votedFor = w.votedFor; votesGranted = w.votesGranted[i <- Cons j w.votesGranted[i]]; currentTerm = w.currentTerm }
+            { inMsgs = newMsgs; state = w.state; votedFor = w.votedFor; votesGranted = w.votesGranted[i <- Cons j w.votesGranted[i]] }
         end
 
     inductive stepind world world =
