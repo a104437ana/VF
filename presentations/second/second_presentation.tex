@@ -20,7 +20,7 @@
 \\[0.5em]Edgar Araújo pg60251
 \\[0.5em]Gabriel Paiva pg60257}
 \institute{University of Minho, Informatics Department}
-\date{May 2026}
+\date{June 2026}
 
 \setbeamertemplate{navigation symbols}{}
 \setbeamertemplate{footline}[frame number]
@@ -385,7 +385,7 @@ let ghost predicate initWorld (w:world) = initWorld_p w
       $\left\{
         \begin{aligned}
             &\textbf{(4) Votes Granted to Voted For:} \\
-            &\forall i, v, t. validNode \; i, v \; \wedge 0 \le t \implies \\
+            &\forall i, v, t. validNode \; i, v \; \wedge 1 \le t \implies \\
             &v \in w.votesGranted[i, t] \implies \\
             &i \in w.votedFor[v, t]
         \end{aligned}
