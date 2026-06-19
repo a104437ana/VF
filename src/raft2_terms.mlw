@@ -33,11 +33,6 @@ module RaftTerms
     predicate validNode (n:node) = 0 <= n < n_nodes
     predicate validTerm (t:int) = 1 <= t
 
-    predicate initWorld_p (w:world) = 
-    forall n :node, t :int. validNode n -> validTerm t -> w.inMsgs[n] = Nil /\ w.state[n] = Follower /\ w.votedFor[n, t] = Nil /\ w.votesGranted[n, t] = Nil /\ w.currentTerm[n] = 1
-
-    let ghost predicate initWorld (w:world) = initWorld_p w
-
     predicate inQuorum (k:list node)
 
     axiom inQuorum_cons : forall x:node, l:list node. inQuorum l -> inQuorum (Cons x l)
@@ -47,6 +42,10 @@ module RaftTerms
         exists x : node. validNode x /\ mem x k1 /\ mem x k2
 
     axiom nodeRepresentable : forall m: msg. validNode m.msrc
+
+    (* ------------------------------------------------------------------ *)
+    (* Inductive Invariants                                               *)
+    (* ------------------------------------------------------------------ *)
 
     predicate voteUnique (w:world) =
         (forall i j k :node, t :int. validNode i -> validNode j -> validNode k -> validTerm t ->
@@ -72,17 +71,6 @@ module RaftTerms
         (forall i :node. validNode i -> w.state[i] = Leader ->
             inQuorum w.votesGranted[i, w.currentTerm[i]])
 
-    predicate leaderUnique (w:world) =
-        forall i j : node, t : int.
-            validNode i ->
-            validNode j ->
-            validTerm t ->
-            w.state[i] = Leader ->
-            w.state[j] = Leader ->
-            w.currentTerm[i] = t ->
-            w.currentTerm[j] = t ->
-            i = j
-
     predicate inv (w:world) =
         voteUnique w
         /\
@@ -96,12 +84,28 @@ module RaftTerms
         /\
         leaderQuorum w
 
+    (* ------------------------------------------------------------------ *)
+    (* Helper Functions                                                   *)
+    (* ------------------------------------------------------------------ *)
+
     let ghost function send (w: world) (j: node) (m: msg) : map node (list msg) =
         w.inMsgs[j <- w.inMsgs[j] ++ Cons m Nil]
 
     (* ------------------------------------------------------------------ *)
-    (* timeout                                                              *)
+    (* Initial World                                                      *)
     (* ------------------------------------------------------------------ *)
+
+    predicate initWorld_p (w:world) = 
+        (forall n :node. validNode n -> w.inMsgs[n] = Nil /\ w.state[n] = Follower /\ w.currentTerm[n] = 1)
+        /\
+        (forall n :node, t :int. validNode n -> validTerm t -> w.votedFor[n, t] = Nil /\ w.votesGranted[n, t] = Nil)
+
+    let ghost predicate initWorld (w:world) = initWorld_p w
+
+    (* ------------------------------------------------------------------ *)
+    (* Transition Functions                                               *)
+    (* ------------------------------------------------------------------ *)
+    (* timeout *)
 
     predicate timeout_enbld (w:world) (i:node) =
         validNode i /\ (w.state[i] = Follower \/ w.state[i] = Candidate)
@@ -117,9 +121,7 @@ module RaftTerms
           votesGranted = w.votesGranted[(i, nt) <- Nil];
           currentTerm  = w.currentTerm [i       <- nt ] }
 
-    (* ------------------------------------------------------------------ *)
-    (* requestVote                                                          *)
-    (* ------------------------------------------------------------------ *)
+    (* requestVote *)
 
     predicate requestVote_enbld (w:world) (i:node) (j:node) = 
         validNode i /\ validNode j /\ w.state[i] = Candidate
@@ -137,9 +139,7 @@ module RaftTerms
           votesGranted = w.votesGranted;
           currentTerm  = w.currentTerm }
 
-    (* ------------------------------------------------------------------ *)
-    (* becomeLeader                                                         *)
-    (* ------------------------------------------------------------------ *)
+    (* becomeLeader *)
 
     predicate becomeLeader_enbld (w:world) (i:node) =
         validNode i
@@ -156,9 +156,7 @@ module RaftTerms
           votesGranted = w.votesGranted;
           currentTerm  = w.currentTerm }
 
-    (* ------------------------------------------------------------------ *)
-    (* handleRequestVoteRequest                                             *)
-    (* ------------------------------------------------------------------ *)
+    (* handleRequestVoteRequest *)
 
     predicate handleRequestVoteRequest_enbld (w:world) (i:node) (j:node) = 
         validNode i /\ validNode j
@@ -202,9 +200,7 @@ module RaftTerms
             end
         end
 
-    (* ------------------------------------------------------------------ *)
-    (* handleRequestVoteResponse                                            *)
-    (* ------------------------------------------------------------------ *)
+    (* handleRequestVoteResponse *)
 
     predicate handleRequestVoteResponse_enbld (w:world) (i:node) (j:node) =
         validNode i /\ validNode j
@@ -230,7 +226,7 @@ module RaftTerms
         end
 
     (* ------------------------------------------------------------------ *)
-    (* Step relation                                                        *)
+    (* Transition Relation                                                *)
     (* ------------------------------------------------------------------ *)
 
     inductive stepind world world =
@@ -250,7 +246,7 @@ module RaftTerms
     let ghost predicate step (w1:world) (w2:world) = stepind w1 w2 
 
     (* ------------------------------------------------------------------ *)
-    (* Inductiveness                                                        *)
+    (* Inductiveness                                                      *)
     (* ------------------------------------------------------------------ *)
 
     clone export inductiveness.Inductiveness with
@@ -260,8 +256,19 @@ module RaftTerms
         val initWorld
 
     (* ------------------------------------------------------------------ *)
-    (* Safety Property: at most one leader per term                        *)
+    (* Safety Property: at most one leader per term                       *)
     (* ------------------------------------------------------------------ *)
+
+    predicate leaderUnique (w:world) =
+        forall i j : node, t : int.
+            validNode i ->
+            validNode j ->
+            validTerm t ->
+            w.state[i] = Leader ->
+            w.state[j] = Leader ->
+            w.currentTerm[i] = t ->
+            w.currentTerm[j] = t ->
+            i = j
 
     (* Auxiliary Lemma: both leaders have majority of votesGranted in term t *)
     lemma twoLeaders_haveMajorities :
