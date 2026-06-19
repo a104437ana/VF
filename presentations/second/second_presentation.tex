@@ -99,8 +99,8 @@ type world = {
 }
 
 predicate initWorld_p (w:world) =
-forall n :node, t :int. 0<=n<n_nodes -> 0<=t ->
-w.inMsgs[n] = Nil /\ w.state[n] = Candidate /\ w.votedFor[n, t] = Nil /\ w.votesGranted[n, t] = Nil /\ w.currentTerm[n] = 1
+forall n :node, t :int. 0<=n<n_nodes -> 1<=t ->
+w.inMsgs[n] = Nil /\ w.state[n] = Follower /\ w.votedFor[n, t] = Nil /\ w.votesGranted[n, t] = Nil /\ w.currentTerm[n] = 1
 
 let ghost predicate initWorld (w:world) = initWorld_p w
 \end{lstlisting}
