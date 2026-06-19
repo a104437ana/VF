@@ -1,5 +1,5 @@
 \documentclass[a4paper,12pt]{report}
-
+\usepackage{hyperref}
 \begin{document}
 
 \title{\textbf{Raft Consensus Algorithm}
@@ -7,14 +7,29 @@
 \author{Ana Sá Oliveira pg60236
 \\[0.5em]Edgar Araújo pg60251
 \\[0.5em]Gabriel Paiva pg60257}
-\date{\today}
+\date{June 2026}
 
 \maketitle
 
 \tableofcontents
 \newpage
 
-\chapter{TODO}
-TODO
+%podem mudar o nome dos chapters q nsei bem como por
+\chapter{The Raft Consensus Algorithm}
 
+\clearpage
+\addcontentsline{toc}{chapter}{Bibliography}
+\begin{thebibliography}{9}
+\bibitem{raft}
+Diego Ongaro and John Ousterhout.
+\textit{Raft Consensus Algorithm}.
+Available at: \url{https://raft.github.io/}.
+Accessed: June 19, 2026.
+
+\bibitem{ongaro2014raft}
+Diego Ongaro and John Ousterhout.
+\textit{In Search of an Understandable Consensus Algorithm (Extended Version)}.
+USENIX Annual Technical Conference, 2014.
+Available at: \url{https://raft.github.io/raft.pdf}.
+\end{thebibliography}
 \end{document}
