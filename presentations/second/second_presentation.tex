@@ -5,7 +5,6 @@
 \usepackage{tikz}
 \usepackage{amsmath}
 \usepackage{amssymb}
-\usepackage{tikz}
 \usetikzlibrary{arrows.meta, positioning, calc}
 \lstset{
   basicstyle=\ttfamily\small,
@@ -27,18 +26,6 @@
 \setbeamertemplate{footline}[frame number]
 
 \begin{document}
-% ==========================================
-% \AtBeginSection[]{
-%   \begin{frame}[plain] 
-%     \vfill
-%     \centering
-%     \begin{beamercolorbox}[sep=12pt,center]{title}
-%       \usebeamerfont{title}\Huge\textbf{\insertsectionhead}\par%
-%     \end{beamercolorbox}
-%     \vfill
-%   \end{frame}
-% }
-% ==========================================
 
 \frame{\titlepage}
 
@@ -63,6 +50,47 @@
 \end{figure}
 \end{column}
 \end{columns}
+\end{frame}
+
+\begin{frame}{Inspiration: Paxos Verification}
+  \begin{itemize}
+      \item To structure our verification, we took inspiration from the \textbf{Paxos} model developed at Haslab.
+      \item \textit{github.com/haslab/why3do/tree/main/examples/paxos}
+      \item We adopted the \texttt{inductiveness} cloning pattern to bridge complex state transitions with manageable proof obligations.
+      \item \textbf{Our Goal:} Adapt these abstract consensus concepts to Raft's concrete Leader Election protocol.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{The Abstract Ideal: Simplified TLA+ Model}
+  \begin{columns}
+    \begin{column}{0.45\textwidth}
+      \begin{itemize}
+          \item We initially considered an abstract model inspired by Diego Ongaro's \textbf{TLA+ specification}.
+          \item It models consensus perfectly using \textbf{Ghost Maps} and abstract \textbf{Quorums}, avoiding the complexity of a network.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+\begin{lstlisting}
+type world = {
+  cur_term   : map node int;
+  role       : map node role;
+  vote_term  : map node int;
+  voted_for  : map node node;
+  votes      : map (node,node,int) bool;
+  ldr_quorum : map node quorum;
+}
+\end{lstlisting}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{From Abstraction to Implementation}
+  \begin{itemize}
+      \item \textbf{The Limitation of Abstraction:} Simplified models assume instantaneous state updates across nodes.
+      \item \textbf{The Reality:} Real networks are \textbf{asynchronous}. Messages can be delayed, dropped, or queued.
+      \item To build a verification closer to a real-world implementation, we transitioned to a \textbf{List-based message passing model}.
+      \item We explicitly track message queues, granted votes, and state for every node in the network.
+  \end{itemize}
 \end{frame}
 
 \section{Modeling in Why3}
@@ -111,7 +139,93 @@ let ghost predicate initWorld (w:world) = initWorld_p w
 \end{lstlisting}
 \end{frame}
 
+% ==========================================
+\begin{frame}[fragile]{State Transitions: Timeouts \& Requests}
+  Instead of raw sequential code, actions are modeled as atomic state updates ($w \rightarrow w'$):
+  \vspace{1em}
+
+  \textbf{1. Timeout ($i$)}: A Follower/Candidate starts a new election.
+  \\[0.5em]
+  $\left\{
+  \begin{aligned}
+    & \text{Requires:} \;\; w.\text{state}[i] \in \{\text{Follower}, \text{Candidate}\} \\
+    & w'.\text{currentTerm}[i] = w.\text{currentTerm}[i] + 1 \\
+    & w'.\text{state}[i] = \text{Candidate} \\
+    & w'.\text{votedFor}[(i, \text{new\_term})] = \text{Nil} \quad \text{(Reset logs)}
+  \end{aligned}
+  \right\}$
+
+  \vspace{1em}
+
+  \textbf{2. RequestVote ($i, j$)}: Candidate $i$ sends a request to node $j$.
+  \\[0.5em]
+  $\left\{
+  \begin{aligned}
+    & \text{Requires:} \;\; w.\text{state}[i] = \text{Candidate} \\
+    & w'.\text{inMsgs}[j] = w.\text{inMsgs}[j] \;\; \texttt{++} \;\; [\text{RequestVoteRequest}(i)]
+  \end{aligned}
+  \right\}$
+\end{frame}
+
+\begin{frame}[fragile]{State Transitions: Asynchronous Messaging}
+  \textbf{3. Handling Messages}: Nodes process their \texttt{inMsgs} queues asynchronously.
+  \vspace{1.5em}
+
+  \begin{center}
+  \begin{tikzpicture}[
+      node distance=4cm,
+      nodebox/.style={rectangle, rounded corners, draw=blue!60, fill=blue!5, very thick, minimum width=3cm, minimum height=1.5cm, align=center},
+      arrow/.style={-Stealth, thick, draw=gray!80}
+  ]
+      \node[nodebox] (cand) {\textbf{Candidate $i$} \\ \small \texttt{votesGranted}};
+      \node[nodebox, right=of cand] (foll) {\textbf{Follower $j$} \\ \small \texttt{votedFor}};
+
+      \path[arrow] (cand.30) edge node[above, font=\small] {\texttt{RequestVoteRequest}} (foll.150);
+      \path[arrow] (foll.210) edge node[below, font=\small] {\texttt{RequestVoteResponse}} (cand.330);
+  \end{tikzpicture}
+  \end{center}
+  
+  \vspace{0.5em}
+  $\left\{
+  \begin{aligned}
+    & \text{\textbf{If Request:}} \;\; \text{If } j \text{ hasn't voted } \implies w'.\text{votedFor}[j] = i \;\; \text{and send Response.} \\
+    & \text{\textbf{If Response:}} \;\; \text{If } i \text{ receives granted vote } \implies j \text{ is added to node } i\text{'s quorum.}
+  \end{aligned}
+  \right\}$
+\end{frame}
+
+\begin{frame}[fragile]{State Transitions: Becoming a Leader}
+  \textbf{4. BecomeLeader ($i$)}: Candidate collects a majority.
+  \vspace{1em}
+
+  $\left\{
+  \begin{aligned}
+    & \textbf{Requires:} \;\; w.\text{state}[i] = \text{Candidate} \\
+    & \textbf{Requires:} \;\; \text{majority}(w.\text{votesGranted}[i, w.\text{currentTerm}[i]]) \\[0.5em]
+    & \implies w'.\text{state}[i] = \text{Leader}
+  \end{aligned}
+  \right\}$
+  \vspace{1em}
+
+  \begin{center}
+  \begin{tikzpicture}[
+      node distance=2cm,
+      state/.style={circle, draw=orange!60, fill=orange!5, very thick, minimum size=15mm, align=center},
+      box/.style={rectangle, draw=gray!60, fill=gray!5, thick, minimum size=10mm, align=center},
+      arrow/.style={-Stealth, thick, draw=gray!80}
+  ]
+      \node[state] (cand) {$i$ \\ \small Cand};
+      \node[box, right=of cand] (quorum) {\textbf{Majority of nodes in quorum collected}};
+      \node[state, right=of quorum, draw=blue!60, fill=blue!5] (ldr) {$i$ \\ \small Ldr};
+
+      \path[arrow] (cand) edge node[above] {} (quorum);
+      \path[arrow] (quorum) edge node[above] {} (ldr);
+  \end{tikzpicture}
+  \end{center}
+\end{frame}
+
 \section{Property Verification in Why3}
+% ==========================================
 \begin{frame}[fragile]{Property Verification in Why3}
 \textbf{\large Proof of Safety Properties}:
 \begin{enumerate}
@@ -315,7 +429,7 @@ goal uniqueLeader :
     \begin{column}{0.50\textwidth}
 \textbf{Conclusion:}
 \begin{itemize}
-    \item Sucessfully modeled part of the Raft algorithm in Why3.
+    \item Successfully modeled part of the Raft algorithm in Why3.
     \item Proved the safety properties of vote uniqueness and leader uniqueness.
     \item Used inductive invariants and non-inductive reasoning to establish the properties.
 \end{itemize}
