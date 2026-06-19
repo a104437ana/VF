@@ -398,6 +398,12 @@ let ghost predicate initWorld (w:world) = initWorld_p w
 \end{frame}
 
 \begin{frame}[fragile]{Property Verification in Why3}
+\textbf{Axiom:}
+\begin{lstlisting}
+axiom quorum_intersection : forall k1 k2.
+    majority k1 -> majority k2 -> 
+    exists x : node. validNode x /\ mem x k1 /\ mem x k2
+\end{lstlisting}
 \begin{columns}
     \begin{column}{0.40\textwidth}
 \textbf{Inductive Invariant:}
@@ -430,7 +436,7 @@ goal uniqueLeader :
 \textbf{Conclusion:}
 \begin{itemize}
     \item Successfully modeled part of the Raft algorithm in Why3.
-    \item Proved the safety properties of vote uniqueness and leader uniqueness.
+    \item Proved the safety properties of \textbf{vote uniqueness}, \textbf{leader uniqueness} and \textbf{term monotonicity}.
     \item Used inductive invariants and non-inductive reasoning to establish the properties.
 \end{itemize}
 \end{column}
@@ -442,6 +448,19 @@ goal uniqueLeader :
 \end{itemize}
 \end{column}
 \end{columns}
+\end{frame}
+
+\begin{frame}{References}
+\begin{itemize}
+    \item Diego Ongaro. ''Consensus: Bridging Theory and Practice''. PhD thesis, Stanford University, 2014.
+
+    \item Cláudio Belo Lourenço and Jorge Sousa Pinto.
+    ''Auto-active verification of distributed systems and specification refinements with Why3-do.''
+    \emph{Science of Computer Programming}, 2026.
+
+    \item The Raft Consensus Algorithm Website:
+    \url{https://raft.github.io/}
+\end{itemize}
 \end{frame}
 
 \frame{\titlepage}
