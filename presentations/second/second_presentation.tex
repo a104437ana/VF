@@ -47,7 +47,7 @@
     \begin{column}{0.35\textwidth}
 \begin{itemize}
     \item \textbf{Raft} is a \textbf{consensus algorithm}, based on \textbf{leader election}.
-    \item Each new election is a new term.
+    \item A node increments its term when starting an election or discovering a higher term.
     \item Each node votes at most once per term, for the first candidate that requests its vote.
     \item Each term has at most one leader.
 \end{itemize}
