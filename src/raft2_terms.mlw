@@ -247,5 +247,5 @@ module RaftTerms
     (* ------------------------------------------------------------------ *)
 
     goal uniqueLeader :
-        forall w : world, i j : node, t : int. reachable w -> leaderUnique w
+        forall w : world. reachable w -> leaderUnique w
 end
