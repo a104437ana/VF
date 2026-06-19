@@ -43,30 +43,44 @@ module RaftTerms
         exists x : node. 0 <= x < n_nodes /\ mem x k1 /\ mem x k2
 
     axiom majority_cons : forall x:node, l:list node. majority l -> majority (Cons x l)
-
-    predicate inv (w:world) =
-        (* votedFor is a singleton per node per term *)
+    
+    predicate voteUnique (w:world) =
         (forall i j k :node, t :int. 0 <= i < n_nodes -> 0 <= j < n_nodes -> 0 <= k < n_nodes -> 0 <= t ->
             mem j (w.votedFor[i, t]) -> mem k (w.votedFor[i, t]) -> j = k)
-        /\
-        (* votesGranted -> votedFor, at the same term *)
+    
+    predicate voteGrantedToFor (w:world) =
         (forall i v :node, t :int. 0<=i<n_nodes -> 0<=v<n_nodes -> 0<=t ->
             mem v w.votesGranted[i, t] -> mem i w.votedFor[v, t])
-        /\
-        (* votesGranted entries only exist at or below currentTerm[i] *)
-        (forall i v :node, t :int. 0<=i<n_nodes -> 0<=v<n_nodes -> 0<=t ->
-            mem v w.votesGranted[i, t] -> t <= w.currentTerm[i])
-        /\
-        (* votedFor entries only exist at or below currentTerm[i] *)
+    
+    predicate voteLECurrentTerm (w:world) =
         (forall i j :node, t :int. 0<=i<n_nodes -> 0<=j<n_nodes -> 0<=t ->
             mem j w.votedFor[i, t] -> t <= w.currentTerm[i])
-        /\
-        (* currentTerm is always >= 1 *)
-        (forall i :node. 0<=i<n_nodes -> 1 <= w.currentTerm[i])
-        /\
-        (* leader has majority of votesGranted in its current term *)
+    
+    predicate leaderQuorum (w:world) =
         (forall i :node. 0 <= i < n_nodes -> w.state[i] = Leader ->
             majority w.votesGranted[i, w.currentTerm[i]])
+
+    predicate leaderUnique (w:world) =
+        forall i j : node, t : int.
+            0 <= i < n_nodes ->
+            0 <= j < n_nodes ->
+            0 <= t ->
+            w.state[i] = Leader ->
+            w.state[j] = Leader ->
+            w.currentTerm[i] = t ->
+            w.currentTerm[j] = t ->
+            i = j
+
+    predicate inv (w:world) =
+        voteUnique w
+        /\
+        voteGrantedToFor w
+        /\
+        voteLECurrentTerm w
+        /\
+        leaderQuorum w
+        /\
+        leaderUnique w
 
     (* ------------------------------------------------------------------ *)
     (* timeout                                                              *)
@@ -232,45 +246,6 @@ module RaftTerms
     (* Safety Property: at most one leader per term                        *)
     (* ------------------------------------------------------------------ *)
 
-    (* Step 1: both leaders have majority of votesGranted in term t        *)
-    lemma twoLeaders_haveMajorities :
-        forall w : world, i j : node, t : int.
-            inv w ->
-            0 <= i < n_nodes ->
-            0 <= j < n_nodes ->
-            0 <= t ->
-            w.state[i] = Leader ->
-            w.state[j] = Leader ->
-            w.currentTerm[i] = t ->
-            w.currentTerm[j] = t ->
-            majority w.votesGranted[i, t] /\ majority w.votesGranted[j, t]
-
-    (* Step 2: a common voter x has voted for both i and j in term t       *)
-    lemma twoLeaders_commonVoter :
-        forall w : world, i j : node, t : int.
-            inv w ->
-            0 <= i < n_nodes ->
-            0 <= j < n_nodes ->
-            0 <= t ->
-            w.state[i] = Leader ->
-            w.state[j] = Leader ->
-            w.currentTerm[i] = t ->
-            w.currentTerm[j] = t ->
-            exists x : node. 0 <= x < n_nodes
-                /\ mem i w.votedFor[x, t]
-                /\ mem j w.votedFor[x, t]
-
-    (* Step 3: votedFor is singleton, so i = j                             *)
     goal uniqueLeader :
-        forall w : world, i j : node, t : int.
-            reachable w ->
-            0 <= i < n_nodes ->
-            0 <= j < n_nodes ->
-            0 <= t ->
-            w.state[i] = Leader ->
-            w.state[j] = Leader ->
-            w.currentTerm[i] = t ->
-            w.currentTerm[j] = t ->
-            i = j
-
+        forall w : world, i j : node, t : int. reachable w -> leaderUnique w
 end

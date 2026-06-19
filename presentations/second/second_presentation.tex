@@ -3,6 +3,10 @@
 \usepackage{listings}
 \usepackage{xcolor}
 \usepackage{tikz}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc}
 \lstset{
   basicstyle=\ttfamily\small,
   breaklines=true,
@@ -105,40 +109,115 @@ w.currentTerm[n] = 1 /\ w.state[n] = Follower /\ w.votedFor[n, t] = Nil /\ w.vot
 
 let ghost predicate initWorld (w:world) = initWorld_p w
 \end{lstlisting}
-\end{column}
-\end{columns}
 \end{frame}
+
+\section{Property Verification in Why3}
+\begin{frame}[fragile]{Property Verification in Why3}
+\textbf{\large Proof of Safety Properties}:
+\begin{enumerate}
+\item \textbf{Vote Uniqueness}: each node votes at most once per term;\\[0.5em]
+\item \textbf{Leader Uniqueness}: for any term, at most one node is leader.\\[0.5em]
+\end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{Property Verification in Why3}
+
+    \textbf{Vote Uniqueness Invariant} 
+    \\[1em]
+    $\left\{
+    \begin{aligned}
+    &\textbf{(1):} 
+    &\forall i, j, k, t. \; j \in w.\text{votedFor}[i, t] \;\wedge\; 
+    k \in w.\text{votedFor}[i, t] \implies j = k
+    \end{aligned}
+    \right\}$
+    \\
+    \vspace{0.5em}
+    % Display the text version of the formula in highlighted format
+    \textit{Interpretation:}
+    If a node $i$ votes for two different nodes $j$ and $k$ in the same term $t$, then $j$ and $k$ must be the same node.
+    \vspace{0.5em}
+    \pause
+
+    % --- TikZ State Transition Diagram ---
+    \begin{center}
+    \begin{tikzpicture}[
+        node distance=3.5cm,
+        state/.style={circle, draw=blue!60, fill=blue!5, very thick, minimum size=15mm, align=center},
+        inv/.style={text=green!40!black, font=\small\itshape},
+        arrow/.style={-Stealth, thick, draw=gray!80}
+    ]
+        % Nodes (States)
+        \node[state] (w) {$w$};
+        \node[state, right=of w] (wprime) {$w'$};
+
+        % Transition Arrow
+        \path[arrow] (w) edge[bend left=15] node[above, text=black, font=\small] {transition $\tau$} (wprime);
+
+        % Invariant Labels
+        \node[inv, above=0.3cm of w] (inv_w) {$\text{voteUnique}(w)$ holds};
+        \node[inv, above=0.3cm of wprime] (inv_wprime) {$\text{voteUnique}(w')$ holds};
+
+    \end{tikzpicture}
+    \end{center}
+    \vspace{0.5em}
+
+    \underline{Inductive Invariant}: proven to be \textbf{TRUE} in Why3 via transition contracts for all transitions $\tau$:
+    $$\forall \tau. \; \text{voteUnique}(w) \implies \text{voteUnique}(\tau(w))$$
+
+\end{frame}
+
+\begin{frame}[fragile]{Property Verification in Why3}
+    \textbf{Leader Uniqueness Invariant}
+    \vspace{1em}
+    
+    $
+    \begin{aligned}
+    \forall i, j. w.state[i] = \text{Leader} \wedge w.state[j] = \text{Leader} \implies i = j
+    \end{aligned}
+    $
+    \\
+    \vspace{1em}
+
+    \underline{Non-inductive Invariant}: Needs extra reasoning to prove it holds in all reachable states.
+\end{frame}
+      
 
 \begin{frame}[fragile]{Property Verification in Why3}
 \begin{columns}[T]
     \begin{column}{0.60\textwidth}
-      \textbf{Unique Leader Proof}
+      \textbf{Leader Uniqueness Proof}
       \vspace{1em}
       
       $w.state[i] = \text{Leader} \;\wedge\; w.state[j] = \text{Leader}$
       
       \vspace{0.4em}
-      \centering{\small $\downarrow$ \{Used (1)\}}
+      \small $\implies$ \{Used (2)\}
       \vspace{0.4em}
       
       \raggedright
-      $\text{major } w.votesGranted[i] \;\wedge\; \text{major } w.votesGranted[j]$
+      $\text{majority } w.votesGranted[i] \;\wedge\; \text{majority } w.votesGranted[j]$
       
       \vspace{0.4em}
-      \centering{\small $\downarrow$ \{Used (2)\}}
+      \small $\implies$ \{Used (3)\}
       \vspace{0.4em}
       
       \raggedright
       $x \in w.votesGranted[i] \;\wedge\; x \in w.votesGranted[j]$
       
       \vspace{0.4em}
-      \centering{\small $\downarrow$ \{Used (3)\}}
+      \small $\implies$ \{Used (4)\}
       \vspace{0.4em}
       
       \raggedright
-      $i \in w.votedFor[x] \;\wedge\; j \in w.votedFor[x] \implies i = j$ \\
-      \vspace{0.9em}
-      \textbf{Result:} Thus, $i = j$.
+      $i \in w.votedFor[x] \;\wedge\; j \in w.votedFor[x]$
+
+      \vspace{0.4em}
+      \small $\implies$ \{Used (1): Vote Uniqueness\}
+      \vspace{0.4em}
+
+      \raggedright
+      $i = j$
     \end{column}
 
     % Right Column: Formal Reference Formulas
@@ -147,11 +226,11 @@ let ghost predicate initWorld (w:world) = initWorld_p w
       \vspace{0.5em}
       
       \small
-      % Formula 1 Block
+      % Formula 2 Block
       $\left\{
       \begin{aligned}
-        &\textbf{(1) Leader Quorum Invariant:} \\
-        &\forall w, i. \; 0 \le i < n\_nodes \implies \\
+        &\textbf{(2) Leader Quorum Invariant:} \\
+        &\forall w, i. validNode \; i \implies \\
         &w.state[i] = \text{Leader} \implies \\
         &\text{majority } w.votesGranted[i]
       \end{aligned}
@@ -159,72 +238,73 @@ let ghost predicate initWorld (w:world) = initWorld_p w
       
       \vspace{1.2em}
       
-      % (2) Fixed Diagram Block wrapped securely inside a math box matrix
+      % (3) Fixed Diagram Block wrapped securely inside a math box matrix
       $\left\{
       \begin{aligned}
-        &\textbf{(2) Quorum Intersection:} \\
+        &\textbf{(3) Quorum Intersection:} \\
         &\vcenter{\hbox{\begin{tikzpicture}[scale=0.75]
             % Rectangle 1 (Majority 1) - Translucent Blue
-            \fill[blue!30, opacity=0.6] (0,0) rectangle (2.2,1.0);
-            \draw[blue, thick] (0,0) rectangle (2.2,1.0);
+            \fill[blue!30, opacity=0.6] (0,0) rectangle (3.2,0.5);
+            \draw[blue, thick] (0,0) rectangle (3.2,0.5);
             
             % Overlap Unit - The shared witness node x
-            \node at (1.7, 0.5) {\textbf{$x$}};
+            \node at (2.7, 0.2) {\textbf{$x$}};
             
             % Rectangle 2 (Majority 2) - Translucent Orange
-            \fill[orange!30, opacity=0.6] (1.2,0) rectangle (3.4,1.0);
-            \draw[orange, thick] (1.2,0) rectangle (3.4,1.0);
+            \fill[orange!30, opacity=0.6] (2.2,0) rectangle (5.4,0.5);
+            \draw[orange, thick] (2.2,0) rectangle (5.4,0.5);
             
             % Native Bracket 1 (Blue Majority)
-            \draw[blue, thick] (0,-0.1) -- (0,-0.2) -- (2.2,-0.2) -- (2.2,-0.1);
+            \draw[blue, thick] (0,-0.1) -- (0,-0.2) -- (3.2,-0.2) -- (3.2,-0.1);
             \node[blue] at (1.1, -0.45) {\tiny majority 1};
             
             % Native Bracket 2 (Orange Majority)
-            \draw[orange, thick] (1.2,-0.1) -- (1.2,-0.2) -- (3.4,-0.2) -- (3.4,-0.1);
-            \node[orange] at (2.3, -0.45) {\tiny majority 2};
+            \draw[orange, thick] (2.2,-0.1) -- (2.2,-0.2) -- (5.4,-0.2) -- (5.4,-0.1);
+            \node[orange] at (4.3, -0.45) {\tiny majority 2};
           \end{tikzpicture}}}
       \end{aligned}
+      \right\}$
+
+      \vspace{1.2em}
+
+      % (4) Formula connecting votesGranted to votedFor:         (forall i v :node, t :int. 0<=i<n_nodes -> 0<=v<n_nodes -> 0<=t -> mem v w.votesGranted[i, t] -> mem i w.votedFor[v, t])
+      $\left\{
+        \begin{aligned}
+            &\textbf{(4) Votes Granted to Voted For:} \\
+            &\forall i, v, t. validNode \; i, v \; \wedge 0 \le t \implies \\
+            &v \in w.votesGranted[i, t] \implies \\
+            &i \in w.votedFor[v, t]
+        \end{aligned}
       \right\}$
       
       \vspace{1.2em}
       
-      % Invariant 3 Block
-      $\left\{
-      \begin{aligned}
-        &\textbf{(3) Votes Unique Invariant:} \\
-        &\forall i, j, k. \; j \in w.votedFor[i] \;\wedge\; \\
-        &k \in w.votedFor[i] \implies j = k
-      \end{aligned}
-      \right\}$
     \end{column}
   \end{columns}
 \end{frame}
 
-\section{Property Verification in Why3}
 \begin{frame}[fragile]{Property Verification in Why3}
 \begin{columns}
-    \begin{column}{0.35\textwidth}
-\textbf{Why3:}
-
+    \begin{column}{0.40\textwidth}
+\textbf{Inductive Invariant:}
 \begin{lstlisting}
-type node = int
-
-type role =
-  | Follower
-  | Candidate
-  | Leader
-
-type term = int
-
-type vote =
-  | NoVote
-  | Vote node term
+predicate inv (w:world) =
+    voteUnique w
+    /\
+    voteGrantedToFor w
+    /\
+    leaderQuorum w
+    /\
+    leaderUnique w
 \end{lstlisting}
+
 \end{column}
-    \begin{column}{0.65\textwidth}
-\begin{figure}
-    \includegraphics[width=1\textwidth]{figures/1.png}
-\end{figure}
+    \begin{column}{0.60\textwidth}
+\textbf{Goal:}
+\begin{lstlisting}
+goal uniqueLeader :
+    forall w:world, i j :node, t:int. reachable w -> leaderUnique w
+\end{lstlisting}
 \end{column}
 \end{columns}
 \end{frame}
@@ -232,18 +312,20 @@ type vote =
 \section{Conclusion and Future Work}
 \begin{frame}{Conclusion and Future Work}
   \begin{columns}
-    \begin{column}{0.35\textwidth}
+    \begin{column}{0.50\textwidth}
+\textbf{Conclusion:}
 \begin{itemize}
-    \item bla
+    \item Sucessfully modeled part of the Raft algorithm in Why3.
+    \item Proved the safety properties of vote uniqueness and leader uniqueness.
+    \item Used inductive invariants and non-inductive reasoning to establish the properties.
 \end{itemize}
 \end{column}
-    \begin{column}{0.65\textwidth}
-      \vspace{1cm}
-\begin{figure}
-    \centering
-    \includegraphics[width=0.5\textwidth]{figures/raft.png}
-    \caption{Raft mascot.}
-\end{figure}
+    \begin{column}{0.50\textwidth}
+\textbf{Future Work:}
+\begin{itemize}
+    \item Proof of liveness properties, such as eventual leader election.
+    \item Consider message dropout and duplicate messages in the model.
+\end{itemize}
 \end{column}
 \end{columns}
 \end{frame}
