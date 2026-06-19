@@ -63,30 +63,47 @@
 \section{Modeling in Why3}
 \begin{frame}[fragile]{Modeling in Why3}
 \begin{columns}
-    \begin{column}{0.35\textwidth}
-\textbf{Why3:}
-
+    \begin{column}{0.45\textwidth}
 \begin{lstlisting}
 type node = int
+val constant n_nodes : int
+type node_state = Follower | Candidate | Leader
 
-type role =
-  | Follower
-  | Candidate
-  | Leader
+type msg_type = RequestVoteRequest | RequestVoteResponse
 
-type term = int
-
-type vote =
-  | NoVote
-  | Vote node term
+type msg = {
+    mtype: msg_type;
+    mterm: int;
+    msrc: node;
+}
 \end{lstlisting}
 \end{column}
-    \begin{column}{0.65\textwidth}
+    \begin{column}{0.55\textwidth}
 \begin{figure}
-    \includegraphics[width=1\textwidth]{figures/1.png}
+    \includegraphics[width=1.1\textwidth]{figures/1.png}
 \end{figure}
 \end{column}
 \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Modeling in Why3}
+\begin{lstlisting}
+axiom nodeRepresentable : forall m: msg. 0 <= m.msrc < n_nodes
+
+type world = {
+    currentTerm: map node int;
+    state: map node node_state;
+    votedFor: map (node, int) (list node);
+    votesGranted: map (node, int) (list node);
+    inMsgs: map node (list msg);
+}
+
+predicate initWorld_p (w:world) =
+forall n :node, t :int. 0<=n<n_nodes -> 0<=t ->
+w.inMsgs[n] = Nil /\ w.state[n] = Candidate /\ w.votedFor[n, t] = Nil /\ w.votesGranted[n, t] = Nil /\ w.currentTerm[n] = 1
+
+let ghost predicate initWorld (w:world) = initWorld_p w
+\end{lstlisting}
 \end{frame}
 
 \section{Property Verification in Why3}
