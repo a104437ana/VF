@@ -18,10 +18,9 @@ module RaftTerms
     type msg = {
         mtype: msg_type;
         mterm: int;
+        mvoteGranted: bool;
         msrc: node;
     }
-
-    axiom nodeRepresentable : forall m: msg. 0 <= m.msrc < n_nodes
 
     type world = {
         inMsgs: map node (list msg);
@@ -31,40 +30,53 @@ module RaftTerms
         currentTerm: map node int;
     }
 
+    predicate validNode (n:node) = 0 <= n < n_nodes
+    predicate validTerm (t:int) = 1 <= t
+
     predicate initWorld_p (w:world) = 
-    forall n :node, t :int. 0<=n<n_nodes -> 0<=t -> w.inMsgs[n] = Nil /\ w.state[n] = Follower /\ w.votedFor[n, t] = Nil /\ w.votesGranted[n, t] = Nil /\ w.currentTerm[n] = 1
+    forall n :node, t :int. validNode n -> validTerm t -> w.inMsgs[n] = Nil /\ w.state[n] = Follower /\ w.votedFor[n, t] = Nil /\ w.votesGranted[n, t] = Nil /\ w.currentTerm[n] = 1
 
     let ghost predicate initWorld (w:world) = initWorld_p w
 
-    predicate majority (k:list node)
-    
-    axiom quorum_intersection : forall k1 k2 : list node.
-        majority k1 -> majority k2 -> 
-        exists x : node. 0 <= x < n_nodes /\ mem x k1 /\ mem x k2
+    predicate inQuorum (k:list node)
 
-    axiom majority_cons : forall x:node, l:list node. majority l -> majority (Cons x l)
-    
+    axiom inQuorum_cons : forall x:node, l:list node. inQuorum l -> inQuorum (Cons x l)
+
+    axiom quorum_intersection : forall k1 k2 : list node.
+        inQuorum k1 -> inQuorum k2 -> 
+        exists x : node. validNode x /\ mem x k1 /\ mem x k2
+
+    axiom nodeRepresentable : forall m: msg. validNode m.msrc
+
     predicate voteUnique (w:world) =
-        (forall i j k :node, t :int. 0 <= i < n_nodes -> 0 <= j < n_nodes -> 0 <= k < n_nodes -> 0 <= t ->
+        (forall i j k :node, t :int. validNode i -> validNode j -> validNode k -> validTerm t ->
             mem j (w.votedFor[i, t]) -> mem k (w.votedFor[i, t]) -> j = k)
     
     predicate voteGrantedToFor (w:world) =
-        (forall i v :node, t :int. 0<=i<n_nodes -> 0<=v<n_nodes -> 0<=t ->
+        (forall i v :node, t :int. validNode i -> validNode v -> validTerm t ->
             mem v w.votesGranted[i, t] -> mem i w.votedFor[v, t])
     
+    predicate messagesConsistentWithVotes (w:world) =
+        (forall i :node, m :msg. validNode i -> 
+            mem m w.inMsgs[i] -> m.mtype = RequestVoteResponse -> m.mvoteGranted = true -> mem i w.votedFor[m.msrc, m.mterm])
+    
+    predicate messagesLECurrentTerm (w:world) =
+        (forall i1 :node, m :msg. validNode i1 -> 
+            mem m w.inMsgs[i1] -> m.mterm <= w.currentTerm[m.msrc])
+        
     predicate voteLECurrentTerm (w:world) =
-        (forall i j :node, t :int. 0<=i<n_nodes -> 0<=j<n_nodes -> 0<=t ->
+        (forall i j :node, t :int. validNode i -> validNode j -> validTerm t ->
             mem j w.votedFor[i, t] -> t <= w.currentTerm[i])
     
     predicate leaderQuorum (w:world) =
-        (forall i :node. 0 <= i < n_nodes -> w.state[i] = Leader ->
-            majority w.votesGranted[i, w.currentTerm[i]])
+        (forall i :node. validNode i -> w.state[i] = Leader ->
+            inQuorum w.votesGranted[i, w.currentTerm[i]])
 
     predicate leaderUnique (w:world) =
         forall i j : node, t : int.
-            0 <= i < n_nodes ->
-            0 <= j < n_nodes ->
-            0 <= t ->
+            validNode i ->
+            validNode j ->
+            validTerm t ->
             w.state[i] = Leader ->
             w.state[j] = Leader ->
             w.currentTerm[i] = t ->
@@ -76,18 +88,23 @@ module RaftTerms
         /\
         voteGrantedToFor w
         /\
+        messagesConsistentWithVotes w
+        /\
+        messagesLECurrentTerm w
+        /\
         voteLECurrentTerm w
         /\
         leaderQuorum w
-        /\
-        leaderUnique w
+
+    let ghost function send (w: world) (j: node) (m: msg) : map node (list msg) =
+        w.inMsgs[j <- w.inMsgs[j] ++ Cons m Nil]
 
     (* ------------------------------------------------------------------ *)
     (* timeout                                                              *)
     (* ------------------------------------------------------------------ *)
 
     predicate timeout_enbld (w:world) (i:node) =
-        0 <= i < n_nodes /\ (w.state[i] = Follower \/ w.state[i] = Candidate)
+        validNode i /\ (w.state[i] = Follower \/ w.state[i] = Candidate)
 
     let ghost function timeout (w:world) (i:node) : world
         requires { timeout_enbld w i }
@@ -105,17 +122,16 @@ module RaftTerms
     (* ------------------------------------------------------------------ *)
 
     predicate requestVote_enbld (w:world) (i:node) (j:node) = 
-        0 <= i < n_nodes /\ 0 <= j < n_nodes 
-        /\ w.state[i] = Candidate
+        validNode i /\ validNode j /\ w.state[i] = Candidate
 
     let ghost function requestVote (w:world) (i:node) (j:node) : world
         requires { requestVote_enbld w i j }
         ensures  { inv w -> inv result }
     =
-        { inMsgs      = w.inMsgs[j <- w.inMsgs[j] ++
-                            (Cons { mtype = RequestVoteRequest;
+        { inMsgs       = send w j { mtype = RequestVoteRequest;
                                     mterm = w.currentTerm[i];
-                                    msrc  = i } Nil)];
+                                    mvoteGranted = false;
+                                    msrc  = i };
           state        = w.state;
           votedFor     = w.votedFor;
           votesGranted = w.votesGranted;
@@ -126,9 +142,9 @@ module RaftTerms
     (* ------------------------------------------------------------------ *)
 
     predicate becomeLeader_enbld (w:world) (i:node) =
-        0 <= i < n_nodes 
-        /\ w.state[i] = Candidate 
-        /\ majority w.votesGranted[i, w.currentTerm[i]]
+        validNode i
+        /\ w.state[i] = Candidate
+        /\ inQuorum w.votesGranted[i, w.currentTerm[i]]
 
     let ghost function becomeLeader (w:world) (i:node) : world
         requires { becomeLeader_enbld w i }
@@ -145,12 +161,11 @@ module RaftTerms
     (* ------------------------------------------------------------------ *)
 
     predicate handleRequestVoteRequest_enbld (w:world) (i:node) (j:node) = 
-        0 <= i < n_nodes /\ 0 <= j < n_nodes
+        validNode i /\ validNode j
         /\ not w.inMsgs[i] = Nil
         /\ (hd w.inMsgs[i]).mtype = RequestVoteRequest
         /\ (hd w.inMsgs[i]).msrc  = j
-        (* only handle messages for the current term *)
-        /\ (hd w.inMsgs[i]).mterm = w.currentTerm[i]
+        /\ (hd w.inMsgs[i]).mterm <= w.currentTerm[i]
 
     let ghost function handleRequestVoteRequest (w:world) (i:node) (j:node) : world
         requires { handleRequestVoteRequest_enbld w i j }
@@ -161,19 +176,25 @@ module RaftTerms
         | Cons m tl ->
             let newMsgs = w.inMsgs[i <- tl] in
             match w.votedFor[i, w.currentTerm[i]] with
-            | Nil ->
-                (* Grant the vote: record votedFor and send a response *)
-                { inMsgs      = newMsgs[j <- newMsgs[j] ++
-                                    (Cons { mtype = RequestVoteResponse;
+            | Nil -> 
+                (* Grant = votedFor[i] in {Nil, j} /\ mterm = currentTerm[i] *)
+                let grant = m.mterm = w.currentTerm[i] in
+                let newVotedFor = if grant then w.votedFor[(i, w.currentTerm[i]) <- Cons j Nil] else w.votedFor in
+                { inMsgs       = send w j { mtype = RequestVoteResponse;
                                             mterm = w.currentTerm[i];
-                                            msrc  = i } Nil)];
+                                            mvoteGranted = grant;
+                                            msrc  = i };
                   state        = w.state;
-                  votedFor     = w.votedFor[(i, w.currentTerm[i]) <- Cons j Nil];
+                  votedFor     = newVotedFor;
                   votesGranted = w.votesGranted;
                   currentTerm  = w.currentTerm }
-            | Cons _v _t ->
-                (* Already voted this term — drop the message, world unchanged *)
-                { inMsgs      = newMsgs;
+            | Cons v h -> 
+                (* Grant = votedFor[i] in {Nil, j} /\ mterm = currentTerm[i] *)
+                let grant = v = j && m.mterm = w.currentTerm[i] in
+                { inMsgs       = send w j { mtype = RequestVoteResponse;
+                                            mterm = w.currentTerm[i];
+                                            mvoteGranted = grant;
+                                            msrc  = i };
                   state        = w.state;
                   votedFor     = w.votedFor;
                   votesGranted = w.votesGranted;
@@ -186,13 +207,11 @@ module RaftTerms
     (* ------------------------------------------------------------------ *)
 
     predicate handleRequestVoteResponse_enbld (w:world) (i:node) (j:node) =
-        0 <= i < n_nodes /\ 0 <= j < n_nodes
+        validNode i /\ validNode j
         /\ not w.inMsgs[i] = Nil
         /\ (hd w.inMsgs[i]).mtype = RequestVoteResponse
         /\ (hd w.inMsgs[i]).msrc  = j
         /\ (hd w.inMsgs[i]).mterm = w.currentTerm[i]
-        (* The sender j must have recorded voting for i in that term *)
-        /\ mem i w.votedFor[j, (hd w.inMsgs[i]).mterm]
 
     let ghost function handleRequestVoteResponse (w:world) (i:node) (j:node) : world
         requires { handleRequestVoteResponse_enbld w i j }
@@ -202,13 +221,11 @@ module RaftTerms
         | Nil -> absurd
         | Cons m tl ->
             let newMsgs = w.inMsgs[i <- tl] in
-            (* Record the vote in the slot matching the message's term,
-               which equals currentTerm[i] by the enabled condition *)
-            { inMsgs      = newMsgs;
+            let newVotesGranted = if m.mvoteGranted then w.votesGranted[(i, m.mterm) <- Cons j w.votesGranted[i, m.mterm]] else w.votesGranted in
+            { inMsgs       = newMsgs;
               state        = w.state;
               votedFor     = w.votedFor;
-              votesGranted = w.votesGranted
-                               [(i, m.mterm) <- Cons j w.votesGranted[i, m.mterm]];
+              votesGranted = newVotesGranted;
               currentTerm  = w.currentTerm }
         end
 
@@ -245,6 +262,34 @@ module RaftTerms
     (* ------------------------------------------------------------------ *)
     (* Safety Property: at most one leader per term                        *)
     (* ------------------------------------------------------------------ *)
+
+    (* Auxiliary Lemma: both leaders have majority of votesGranted in term t *)
+    lemma twoLeaders_haveMajorities :
+        forall w : world, i j : node, t : int.
+            inv w ->
+            validNode i ->
+            validNode j ->
+            validTerm t ->
+            w.state[i] = Leader ->
+            w.state[j] = Leader ->
+            w.currentTerm[i] = t ->
+            w.currentTerm[j] = t ->
+            inQuorum w.votesGranted[i, t] /\ inQuorum w.votesGranted[j, t]
+    
+    (* Auxiliary Lemma: a common voter x has voted for both i and j in term t *)
+    lemma twoLeaders_commonVoter :
+        forall w : world, i j : node, t : int.
+            inv w ->
+            validNode i ->
+            validNode j ->
+            validTerm t ->
+            w.state[i] = Leader ->
+            w.state[j] = Leader ->
+            w.currentTerm[i] = t ->
+            w.currentTerm[j] = t ->
+            exists x : node. validNode x
+                /\ mem i w.votedFor[x, t]
+                /\ mem j w.votedFor[x, t]
 
     goal uniqueLeader :
         forall w : world. reachable w -> leaderUnique w
