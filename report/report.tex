@@ -301,7 +301,20 @@ unavailable, no candidate can reach the necessary majority, and
 the cluster correctly becomes unable to elect a leader or commit
 new entries, rather than risking an inconsistent decision.
 
-\chapter{Modeling and Properties Verification in Why3}
+\chapter{Modeling and Verifying Raft in Why3}
+\section{Goals and Approach}
+Beyond understanding the Raft consensus algorithm, which was the
+focus of the first part of this project, our main goal was to
+formally model and verify it using Why3, a platform for
+deductive program verification. By encoding the leader election
+protocol in Why3 and stating its safety properties as formal
+specifications, we aim to mechanically prove that the properties
+discussed in the previous chapter -- vote uniqueness, term
+monotonicity, and leader uniqueness -- hold for every possible
+execution of the protocol, rather than relying solely on the
+informal arguments presented earlier.
+
+...
 
 \chapter{Conclusion and Future Work}
 \section{Conclusion}
