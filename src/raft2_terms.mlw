@@ -43,6 +43,7 @@ module RaftTerms
 
     axiom nodeRepresentable : forall m: msg. validNode m.msrc
 
+
     (* ------------------------------------------------------------------ *)
     (* Inductive Invariants                                               *)
     (* ------------------------------------------------------------------ *)
@@ -85,13 +86,6 @@ module RaftTerms
         leaderQuorum w
 
     (* ------------------------------------------------------------------ *)
-    (* Helper Functions                                                   *)
-    (* ------------------------------------------------------------------ *)
-
-    let ghost function send (w: world) (j: node) (m: msg) : map node (list msg) =
-        w.inMsgs[j <- w.inMsgs[j] ++ Cons m Nil]
-
-    (* ------------------------------------------------------------------ *)
     (* Initial World                                                      *)
     (* ------------------------------------------------------------------ *)
 
@@ -130,10 +124,10 @@ module RaftTerms
         requires { requestVote_enbld w i j }
         ensures  { inv w -> inv result }
     =
-        { inMsgs       = send w j { mtype = RequestVoteRequest;
+        { inMsgs       = w.inMsgs[j <- w.inMsgs[j] ++ Cons { mtype = RequestVoteRequest;
                                     mterm = w.currentTerm[i];
                                     mvoteGranted = false;
-                                    msrc  = i };
+                                    msrc  = i } Nil];
           state        = w.state;
           votedFor     = w.votedFor;
           votesGranted = w.votesGranted;
@@ -178,10 +172,10 @@ module RaftTerms
                 (* Grant = votedFor[i] in {Nil, j} /\ mterm = currentTerm[i] *)
                 let grant = m.mterm = w.currentTerm[i] in
                 let newVotedFor = if grant then w.votedFor[(i, w.currentTerm[i]) <- Cons j Nil] else w.votedFor in
-                { inMsgs       = send w j { mtype = RequestVoteResponse;
+                { inMsgs       = newMsgs[j <- newMsgs[j] ++ Cons { mtype = RequestVoteResponse;
                                             mterm = w.currentTerm[i];
                                             mvoteGranted = grant;
-                                            msrc  = i };
+                                            msrc  = i } Nil];
                   state        = w.state;
                   votedFor     = newVotedFor;
                   votesGranted = w.votesGranted;
@@ -189,10 +183,10 @@ module RaftTerms
             | Cons v h -> 
                 (* Grant = votedFor[i] in {Nil, j} /\ mterm = currentTerm[i] *)
                 let grant = v = j && m.mterm = w.currentTerm[i] in
-                { inMsgs       = send w j { mtype = RequestVoteResponse;
+                { inMsgs       = newMsgs[j <- newMsgs[j] ++ Cons { mtype = RequestVoteResponse;
                                             mterm = w.currentTerm[i];
                                             mvoteGranted = grant;
-                                            msrc  = i };
+                                            msrc  = i } Nil];
                   state        = w.state;
                   votedFor     = w.votedFor;
                   votesGranted = w.votesGranted;
@@ -201,6 +195,11 @@ module RaftTerms
         end
 
     (* handleRequestVoteResponse *)
+    
+    (* Auxiliary Lemma *)
+    lemma fun_tail_mem :
+      forall f: int -> list msg, k: int, hd: msg, tl: list msg, x: msg.
+       f[k] = Cons hd tl -> mem x tl -> mem x f[k]
 
     predicate handleRequestVoteResponse_enbld (w:world) (i:node) (j:node) =
         validNode i /\ validNode j
