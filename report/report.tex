@@ -314,7 +314,15 @@ monotonicity, and leader uniqueness -- hold for every possible
 execution of the protocol, rather than relying solely on the
 informal arguments presented earlier.
 
-...
+In building our Why3 model, we drew inspiration from two existing
+formalizations of consensus protocols. The first is a Why3
+specification of the Paxos voting protocol, developed by Belo
+Lourenço and Sousa Pinto as part of their work on auto-active
+verification of distributed systems~\cite{belolourenco2026why3do}.
+The second is the TLA+ specification of Raft itself, written by
+Diego Ongaro as part of his PhD thesis, which formalizes the
+algorithm presented in the original paper discussed in the
+previous chapter~\cite{ongaro2014thesis}.
 
 \chapter{Conclusion and Future Work}
 \section{Conclusion}
@@ -335,5 +343,17 @@ Diego Ongaro and John Ousterhout.
 \textit{In Search of an Understandable Consensus Algorithm (Extended Version)}.
 USENIX Annual Technical Conference, 2014.
 Available at: \url{https://raft.github.io/raft.pdf}.
+
+\bibitem{belolourenco2026why3do}
+Cláudio Belo Lourenço and Jorge Sousa Pinto.
+\textit{Auto-active verification of distributed systems and specification refinements with Why3-do}.
+Science of Computer Programming, 2026.
+Available at: \url{https://github.com/haslab/why3do/blob/main/examples/paxos/voting.mlw}.
+
+\bibitem{ongaro2014thesis}
+Diego Ongaro.
+\textit{Consensus: Bridging Theory and Practice}.
+PhD thesis, Stanford University, 2014.
+Available at: \url{https://github.com/ongardie/raft.tla/blob/master/raft.tla}.
 \end{thebibliography}
 \end{document}
