@@ -2,6 +2,8 @@
 \usepackage{hyperref}
 \usepackage{graphicx}
 \usepackage{float}
+\usepackage{listings}
+\usepackage{mdframed}
 \begin{document}
 
 \title{\textbf{Raft Consensus Algorithm}
@@ -343,6 +345,68 @@ The second is the TLA+ specification of Raft itself, written by
 Diego Ongaro as part of his PhD thesis, which formalizes the
 algorithm presented in the original paper discussed in the
 previous chapter~\cite{ongaro2014thesis}.
+
+\section{Modeling in Why3}
+We begin by defining the basic types used throughout the
+Raft model, keeping naming conventions consistent with the
+TLA+ specification\cite{ongaro2014thesis}:
+\begin{mdframed}
+\begin{lstlisting}
+type node = int
+val constant n_nodes : int
+type node_state = Follower | Candidate | Leader
+
+type msg_type = RequestVoteRequest
+              | RequestVoteResponse
+
+type msg = {
+    mtype: msg_type;
+    mterm: int;
+    mvoteGranted: bool;
+    msrc: node;
+}
+\end{lstlisting}
+\end{mdframed}
+
+Nodes in the cluster are represented by the
+type \texttt{node}, modeled as integer identifiers.
+The constant \texttt{n\_nodes}
+specifies the total number of nodes in the system.
+The type \texttt{node\_state} represents the possible roles of a node in the protocol (\texttt{Follower}, \texttt{Candidate}, or \texttt{Leader}), which were introduced previously.
+
+Messages exchanged between nodes are categorized by the type \texttt{msg\_type}, which includes:
+\begin{itemize}
+    \item \texttt{RequestVoteRequest}: a vote request sent by a candidate during an election.
+    \item \texttt{RequestVoteResponse}: a reply indicating whether the vote was granted.
+\end{itemize}
+A message is represented by the record \texttt{msg}, containing:
+\begin{itemize}
+    \item \texttt{mtype}: the message type.
+    \item \texttt{mterm}: the Raft term associated with the message.
+    \item \texttt{mvoteGranted}: a Boolean value indicating whether a vote request was accepted.
+    \item \texttt{msrc}: the identifier of the node that sent the message.
+\end{itemize}
+
+\begin{mdframed}
+\begin{lstlisting}
+type world = {
+    inMsgs: map node (list msg);
+    state: map node node_state;
+    votedFor: map node (list node);
+    votesGranted: map node (list node);
+}
+\end{lstlisting}
+\end{mdframed}
+
+The global state of the system is represented by the \texttt{world} record, which captures the local state of every node and the messages currently in transit.
+
+\begin{itemize}
+\item \texttt{currentTerm}: maps each node to its current Raft term.
+\item \texttt{state}: maps each node to its current role in the protocol (\texttt{Follower}, \texttt{Candidate}, or \texttt{Leader}).
+\item \texttt{votedFor}: records, for each node and term, the nodes that have received its vote.
+\item \texttt{votesGranted}: records, for each candidate and term, the votes it has received from other nodes.
+\item \texttt{inMsgs}: represents the incoming message queue of each node, storing messages that have been sent but not yet processed.
+\end{itemize}
 
 \chapter{Conclusion and Future Work}
 \section{Conclusion}
