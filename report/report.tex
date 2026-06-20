@@ -746,7 +746,22 @@ Throughout this project, our verification strategy evolved to balance network re
 \chapter{Conclusion and Future Work}
 \section{Conclusion}
 
+In this project, we formally verified key aspects of the Raft consensus algorithm using Why3, focusing primarily on the leader election protocol rather than on log replication. We investigated three different modeling approaches, ranging from a shared-memory representation of inter-node communication to a more realistic network-oriented model based on message queues.
+
+The verification effort successfully established the protocol's most important safety property: leader uniqueness. This property lies at the core of Raft and consensus algorithms in general, ensuring that at most one leader can be elected in a given term. In addition, we proved term monotonicity and vote uniqueness, both of which are essential for the correct operation of the leader election mechanism.
+
+This work also demonstrates the effectiveness of inductive invariants in the verification of distributed algorithms. Beyond proving expected safety guarantees, the verification process revealed subtle relationships that are not immediately apparent from the informal description of the protocol, such as the consistency requirements between messages in transit and the underlying voting state maintained by each node.
+
 \section{Future Work}
+
+A natural continuation of this project would be to extend the model to include the log replication protocol, thereby completing a formal specification of the full Raft algorithm. This would allow the verification of additional safety guarantees related to replicated state machine consistency and log agreement.
+
+Another promising direction is to exploit Why3's code extraction capabilities to generate a verified implementation of Raft directly from the formal model. Such an implementation would provide stronger correctness assurances while bridging the gap between formal verification and practical deployment.
+
+The message-queue-based communication model could also be further developed to capture more realistic network behavior, including message loss, duplication, and reordering. Verifying the protocol under these conditions would provide additional confidence in its robustness when deployed in real-world distributed systems.
+
+Finally, future work could address liveness properties, such as the guarantee that a leader is eventually elected under appropriate timing assumptions. Proving such properties would require reasoning about fairness, progress, and temporal aspects of system execution, extending the verification effort beyond safety alone.
+
 
 \clearpage
 \addcontentsline{toc}{chapter}{Bibliography}
