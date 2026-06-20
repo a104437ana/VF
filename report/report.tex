@@ -260,14 +260,34 @@ term values observed by any server is strictly non-decreasing.
 For any given term, at most one server can become leader. A
 candidate only becomes leader after receiving votes from a
 majority of the servers in the cluster for that specific term.
-Since each server casts at most one vote per term (vote
-uniqueness), two disjoint majorities cannot both form within the
-same term -- any two majorities of a cluster necessarily overlap
-in at least one server, and that server can have voted for only
-one of the two candidates. Therefore, it is impossible for two
-different candidates to simultaneously gather a majority in the
-same term, which guarantees that at most one leader can be
-elected per term.
+Suppose, for the sake of contradiction, that two different
+candidates were both elected leader in the same term. Each of
+them would have had to receive votes from a distinct majority of
+the cluster. By the \textit{quorum intersection} property, any
+two majorities of an $n$-server cluster necessarily share at
+least one common server, since it is impossible to fit two
+disjoint majorities within a set of only $n$ elements.
+Figure~\ref{fig:quorum} illustrates this for a cluster of five
+servers: the two majorities overlap in exactly one server, S3.
+This shared server would therefore have had to vote for both
+candidates in the same term -- directly contradicting vote
+uniqueness, which guarantees that each server casts at most one
+vote per term. Since this contradiction rules out the existence
+of two disjoint majorities in the same term, at most one
+candidate can be elected leader per term.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{figures/quorum_intersection.png}
+    \caption{Quorum intersection: any two majorities of a
+    five-server cluster necessarily share at least one common
+    server (S3). Since S3 can have voted for only one of the two
+    candidates, it is impossible for both candidates to have
+    simultaneously received a majority of votes in the same
+    term -- a contradiction that rules out the existence of two
+    leaders in the same term.}
+    \label{fig:quorum}
+\end{figure}
 
 \paragraph{Availability under minority failures.}
 The protocol remains able to elect a leader, and therefore to
