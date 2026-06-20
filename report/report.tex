@@ -437,6 +437,45 @@ enforces that message sources are always valid nodes.
 
 \begin{mdframed}
 \begin{lstlisting}
+...
+predicate inv (w:world) =
+    voteUnique w
+    /\
+    voteGrantedToFor w
+    /\
+    messagesConsistentWithVotes w
+    /\
+    messagesLECurrentTerm w
+    /\
+    voteLECurrentTerm w
+    /\
+    leaderQuorum w
+\end{lstlisting}
+\end{mdframed}
+
+The system invariant inv is a conjunction of six properties.
+voteUnique ensures that each node votes for at most one candidate
+per term. voteGrantedToFor establishes the correspondence between
+votes received and votes cast: if node vv
+v appears in node ii
+i's granted votes for term tt
+t, then ii
+i must appear in vv
+v's voting record for that term. messagesConsistentWithVotes
+requires that any RequestVoteResponse message carrying a
+positive vote is backed by an actual entry in the recipient's
+voting record, keeping the message layer consistent with the
+vote state. messagesLECurrentTerm enforces that messages in
+transit never carry a term exceeding the current term of their
+sender, and voteLECurrentTerm similarly ensures that votes are
+only recorded for terms that do not exceed the voter's current
+term. Finally, leaderQuorum guarantees that any node in the
+leader state holds a quorum of votes for its current term, which,
+combined with quorum\_intersection, is the key property ensuring at
+most one leader is elected per term.
+
+\begin{mdframed}
+\begin{lstlisting}
 predicate initWorld_p (w:world) = 
     (forall n :node. validNode n -> w.inMsgs[n] = Nil
     /\ w.state[n] = Follower /\ w.currentTerm[n] = 1)
