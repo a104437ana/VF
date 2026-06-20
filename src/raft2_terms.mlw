@@ -11,9 +11,9 @@ module RaftTerms
 
     type node = int
     val constant n_nodes : int
+    type node_state = Follower | Candidate | Leader
     
     type msg_type = RequestVoteRequest | RequestVoteResponse
-    type node_state = Follower | Candidate | Leader
 
     type msg = {
         mtype: msg_type;
@@ -23,11 +23,11 @@ module RaftTerms
     }
 
     type world = {
-        inMsgs: map node (list msg);
+        currentTerm: map node int;
         state: map node node_state;
         votedFor: map (node, int) (list node);
         votesGranted: map (node, int) (list node);
-        currentTerm: map node int;
+        inMsgs: map node (list msg);
     }
 
     predicate validNode (n:node) = 0 <= n < n_nodes
@@ -180,7 +180,7 @@ module RaftTerms
                   votedFor     = newVotedFor;
                   votesGranted = w.votesGranted;
                   currentTerm  = w.currentTerm }
-            | Cons v h -> 
+            | Cons v _ -> 
                 (* Grant = votedFor[i] in {Nil, j} /\ mterm = currentTerm[i] *)
                 let grant = v = j && m.mterm = w.currentTerm[i] in
                 { inMsgs       = newMsgs[j <- newMsgs[j] ++ Cons { mtype = RequestVoteResponse;
