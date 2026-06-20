@@ -408,6 +408,56 @@ The global state of the system is represented by the \texttt{world} record, whic
 \item \texttt{inMsgs}: represents the incoming message queue of each node, storing messages that have been sent but not yet processed.
 \end{itemize}
 
+\begin{mdframed}
+\begin{lstlisting}
+predicate validNode (n:node) = 0 <= n < n_nodes
+predicate validTerm (t:int) = 1 <= t
+
+predicate inQuorum (k:list node)
+
+axiom inQuorum_cons : forall x:node,
+l:list node. inQuorum l -> inQuorum (Cons x l)
+
+axiom quorum_intersection : forall k1 k2 : list node.
+    inQuorum k1 -> inQuorum k2 -> 
+exists x : node. validNode x /\ mem x k1 /\ mem x k2
+
+axiom nodeRepresentable :
+    forall m: msg. validNode m.msrc
+\end{lstlisting}
+\end{mdframed}
+validNode and validTerm constrain node
+identifiers and terms to their legal ranges. Rather than
+fixing a concrete majority threshold, inQuorum is left
+abstract and axiomatized: inQuorum\_cons ensures quorums
+remain valid under extension, and quorum\_intersection guarantees
+that any two quorums share at least one valid node — the property
+upon which Raft's safety relies. The axiom nodeRepresentable
+enforces that message sources are always valid nodes.
+
+\begin{mdframed}
+\begin{lstlisting}
+predicate initWorld_p (w:world) = 
+    (forall n :node. validNode n -> w.inMsgs[n] = Nil
+    /\ w.state[n] = Follower /\ w.currentTerm[n] = 1)
+    /\
+    (forall n :node, t :int. validNode n
+    -> validTerm t -> w.votedFor[n, t] = Nil
+    /\ w.votesGranted[n, t] = Nil)
+
+let ghost predicate initWorld (w:world)
+    = initWorld_p w
+\end{lstlisting}
+\end{mdframed}
+The initWorld predicate characterizes the initial state of the
+system. All nodes begin as followers with term 1, no messages
+in their inboxes, and no votes cast or granted for any term.
+The separation between initWorld\_p and initWorld follows a
+common Why3 pattern of isolating the logical content of a
+predicate — defined as a plain predicate — from its ghost
+wrapper, which makes it available for use in specifications
+and proofs without affecting extraction.
+
 \chapter{Conclusion and Future Work}
 \section{Conclusion}
 
