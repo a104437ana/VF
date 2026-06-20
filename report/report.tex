@@ -4,6 +4,10 @@
 \usepackage{float}
 \usepackage{listings}
 \usepackage{mdframed}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc, decorations.pathreplacing}
 \begin{document}
 
 \title{\textbf{Raft Consensus Algorithm}
@@ -347,6 +351,104 @@ algorithm presented in the original paper discussed in the
 previous chapter~\cite{ongaro2014thesis}.
 
 \section{Modeling in Why3}
+
+\subsection{First Approach: Shared-Memory Abstraction}
+Our first attempt at modeling Raft in Why3 was heavily inspired by the formal verification of Paxos~\cite{belolourenco2026why3do}. In this initial approach, we modeled the system as an abstract, shared-memory state machine rather than an asynchronous network. 
+
+While this allowed us to prove the core mathematical invariants of consensus, it resulted in a model that diverged significantly from the physical reality of the Raft algorithm. Specifically, the model assumed instantaneous global knowledge. In physical Raft, a candidate must send a message and wait for a response to learn a follower's state. In this abstract model, transitions were allowed to directly inspect and mutate the internal state of remote nodes—effectively allowing nodes to ``telepathically'' know each other's terms and voting records. Furthermore, this abstraction condensed the protocol into fewer transitions than Diego Ongaro's TLA+ specification, bypassing the intermediate steps of message processing.
+
+\subsection{Types and the Global World State}
+To implement this abstraction, we defined the fundamental types and the global state of the system (the \texttt{world} record). Instead of modeling message queues, the world state directly captures the roles, terms, and voting history of every node.
+
+\begin{mdframed}
+\begin{lstlisting}
+type world = {
+  cur_term   : map node int;
+  role       : map node role;
+  vote_term  : map node int;
+  voted_for  : map node node;
+  (* Ghost variables for verification *)
+  votes      : map (node, node, int) bool;
+  ldr_quorum : map node quorum;
+}
+\end{lstlisting}
+\end{mdframed}
+
+A key feature of this model is the introduction of \textit{Ghost Variables} (\texttt{votes} and \texttt{ldr\_quorum}). These variables are used purely for mathematical verification and are erased during execution. The \texttt{votes} map acts as a permanent, infallible ledger: it records exactly who voted for whom, and in what term, allowing the automated prover to track the absolute truth of the election regardless of the nodes' volatile memory.
+
+\subsection{Atomic State Transitions}
+In this model, the protocol is driven by three atomic transitions: \texttt{timeout}, \texttt{requestVote}, and \texttt{becomeLeader}. Because there is no network, these transitions represent instantaneous state implications.
+
+For example, the \texttt{requestVote} action allows a Candidate $i$ to directly modify Follower $j$:
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}[
+        node distance=4cm,
+        nodebox/.style={rectangle, rounded corners, draw=blue!60, fill=blue!5, very thick, minimum width=3cm, minimum height=1.5cm, align=center},
+        arrow/.style={-Stealth, thick, draw=orange!80}
+    ]
+        \node[nodebox] (cand) {\textbf{Candidate $i$} \\ \small \texttt{cur\_term[i] = t}};
+        \node[nodebox, right=of cand] (foll) {\textbf{Follower $j$} \\ \small \texttt{vote\_term[j] < t}};
+
+        \path[arrow] (cand.10) edge[bend left=20] node[above, font=\small, text=black] {\textbf{Atomic Mutation}} (foll.170);
+        \node[below=0.2cm of foll, font=\small] {\texttt{w'.voted\_for[j] = i}};
+        \node[below=0.6cm of foll, font=\small] {\texttt{w'.votes[(j, i, t)] = True}};
+    \end{tikzpicture}
+    \caption{In the shared-memory abstraction, \texttt{requestVote} bypasses the network. A candidate directly evaluates the follower's memory and instantly updates the follower's state and the global ghost ledger.}
+    \label{fig:atomic_transition}
+\end{figure}
+
+This instantaneous modification makes the math exceptionally clean for the SMT solver, as it eliminates the need to track intermediate states where a message is floating in transit.
+
+\subsection{Invariants and the Pigeonhole Principle}
+To prove the safety of this system, we defined an abstract \texttt{quorum} type rather than relying on list arithmetic. We formalized the \textit{Pigeonhole Principle} using an axiom:
+\begin{mdframed}
+\begin{lstlisting}
+axiom quorum_overlap :
+  forall q1 q2 : quorum.
+    exists i : node. valid_node i /\ member i q1 
+    /\ member i q2
+\end{lstlisting}
+\end{mdframed}
+This axiom guarantees that any two majorities in the system must share at least one node. 
+
+We then bound the system state using an inductive invariant. The two most critical rules are \texttt{inv\_vote\_once} (which guarantees the ghost ledger never records a node voting twice in the same term) and \texttt{inv\_leader\_quorum} (which guarantees that any node in the \texttt{Leader} state is backed by a valid quorum of ghost votes).
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}[
+        scale=0.9,
+        majority1/.style={rectangle, draw=blue, fill=blue!20, opacity=0.6, minimum width=4cm, minimum height=1cm},
+        majority2/.style={rectangle, draw=orange, fill=orange!20, opacity=0.6, minimum width=4cm, minimum height=1cm}
+    ]
+        \node[majority1] (m1) at (0,0) {};
+        \node[majority2] (m2) at (3,0) {};
+        
+        \node at (1.5, 0) {\textbf{Shared Voter $v$}};
+        \node[blue] at (-1, -0.8) {\small Quorum 1 (Leader $i$)};
+        \node[orange] at (4, -0.8) {\small Quorum 2 (Leader $j$)};
+    \end{tikzpicture}
+    \caption{Visual representation of the \texttt{quorum\_overlap} axiom. Because the overlapping voter $v$ can only vote once per term, it is impossible for two leaders to exist simultaneously.}
+    \label{fig:quorum_overlap}
+\end{figure}
+
+\subsection{Theorems and Safety Properties}
+With these invariants in place, we successfully proved the overarching safety goal: \textbf{Election Safety} (\texttt{leader\_unique}). 
+
+To assist the automated SMT solvers (Alt-Ergo, CVC4, and Z3), we utilized a \texttt{let lemma} proof script. The script manually instantiated the quorums for two hypothetical leaders in the same term, prompting the solver to apply the \texttt{quorum\_overlap} axiom. Once the solver identified the shared voter, the \texttt{inv\_vote\_once} invariant triggered a logical contradiction, forcing the solver to deduce that the two hypothetical leaders must, in fact, be the exact same node ($i = j$).
+
+\subsection{Conclusion on the Shared-Memory Model}
+This first model was a theoretical success. By eliminating the complexities of physical message queues, we were able to formally deduce Term Monotonicity and Leader Uniqueness with high efficiency and no prover timeouts. 
+
+However, it was a practical compromise. By granting nodes the ability to instantly read and write to remote memories, the model abstracted away the core challenges of distributed systems: network delays, message reordering, and asynchronous processing. To verify Raft as it is actually implemented, we recognized the need to transition to a more realistic message-passing architecture.
+
+\subsection{Relationship to Paxos Verification}
+Because this project drew heavy inspiration from the Haslab Paxos verification (specifically the \texttt{voting.mlw} module), it is important to clarify the formal relationship between our Raft model and Paxos. 
+Our model is an independent verification of Raft that successfully instantiates the same \textit{abstract voting framework} used to verify Paxos. By adopting the use of ghost ledgers (\texttt{votes} map), abstract Quorums, and the Pigeonhole Principle, we demonstrated that the underlying mathematical principles used to prove Paxos's safety can be effectively adapted to mechanically verify Raft's Election Safety.
+
+
+\subsection{Second Approach: Asynchronous Message-Passing}
 We begin by defining the basic types used throughout the
 Raft model, keeping naming conventions consistent with the
 TLA+ specification\cite{ongaro2014thesis}:
@@ -453,26 +555,7 @@ predicate inv (w:world) =
 \end{lstlisting}
 \end{mdframed}
 
-The system invariant inv is a conjunction of six properties.
-voteUnique ensures that each node votes for at most one candidate
-per term. voteGrantedToFor establishes the correspondence between
-votes received and votes cast: if node vv
-v appears in node ii
-i's granted votes for term tt
-t, then ii
-i must appear in vv
-v's voting record for that term. messagesConsistentWithVotes
-requires that any RequestVoteResponse message carrying a
-positive vote is backed by an actual entry in the recipient's
-voting record, keeping the message layer consistent with the
-vote state. messagesLECurrentTerm enforces that messages in
-transit never carry a term exceeding the current term of their
-sender, and voteLECurrentTerm similarly ensures that votes are
-only recorded for terms that do not exceed the voter's current
-term. Finally, leaderQuorum guarantees that any node in the
-leader state holds a quorum of votes for its current term, which,
-combined with quorum\_intersection, is the key property ensuring at
-most one leader is elected per term.
+The system invariant \texttt{inv} is a conjunction of six properties. \texttt{voteUnique} ensures that each node votes for at most one candidate per term. \texttt{voteGrantedToFor} establishes the correspondence between votes received and votes cast: if node $v$ appears in node $i$'s granted votes for term $t$, then $i$ must appear in $v$'s voting record for that term. \texttt{messagesConsistentWithVotes} requires that any \texttt{RequestVoteResponse} message carrying a positive vote is backed by an actual entry in the recipient's voting record, keeping the message layer consistent with the vote state. \texttt{messagesLECurrentTerm} enforces that messages in transit never carry a term exceeding the current term of their sender, and \texttt{voteLECurrentTerm} similarly ensures that votes are only recorded for terms that do not exceed the voter's current term. Finally, \texttt{leaderQuorum} guarantees that any node in the leader state holds a quorum of votes for its current term, which, combined with \texttt{quorum\_intersection}, is the key property ensuring at most one leader is elected per term.
 
 \begin{mdframed}
 \begin{lstlisting}
@@ -530,6 +613,136 @@ timeout models a follower or candidate starting a new election: it increments th
 Message handling is split into two actions. handleRequestVoteRequest consumes the head of a node's inbox and decides whether to grant the vote: a vote is granted if the node has not yet voted in the current term, or has already voted for the same candidate, and the message's term matches the current term. The response is appended to the sender's inbox and the voting record is updated accordingly. handleRequestVoteResponse consumes a vote response and, if the vote was granted, prepends the sender to the receiver's votesGranted list for that term. The auxiliary lemma fun\_tail\_mem is introduced to assist the prover in reasoning about membership in updated message lists.
 Finally, the transition relation step is defined inductively as the union of all five actions, and the stepind type makes each transition constructor explicit, which allows inductive proofs over execution traces.
 
+\subsection{Limitations of the Message-Passing Model}
+While this second approach successfully brings the model closer to the asynchronous reality of distributed networks by introducing explicit message queues, it introduces significant verification challenges compared to the shared-memory abstraction.
+
+First, by modeling inboxes as \texttt{list msg} and processing them via the head of the list, the model inadvertently enforces strict FIFO (First-In, First-Out) channels. This eliminates true network chaos, such as message reordering. 
+
+Second, and more importantly, it creates a severe bottleneck for the automated SMT solvers. Proving that messages appended to a list maintain consistency with the nodes' internal states requires the solvers to unroll inductive list definitions. This combinatorial explosion often leads to prover timeouts. Ultimately, this demonstrates a fundamental trade-off in formal verification: while adding physical network queues makes the model more realistic, it exponentially increases the complexity of the mechanized proofs compared to abstract, shared-memory state machines.
+
+\section{Formal Refinement: Bridging Asynchrony and Abstraction}
+While the asynchronous message-passing model accurately reflects the physical reality of the Raft protocol, analyzing its global behavior directly can be highly complex. To formally prove that this messy, asynchronous network behaves correctly, we utilized a technique known as \textit{Formal Refinement}.
+
+
+\subsection{The Abstract Ledger ($worldA$)}
+
+We first defined the abstract ideal of a leader election, represented by the \texttt{AbstractElection} module. In this idealized world (\texttt{worldA}), there is no network, no candidates, and no vote counting. The entire state consists of a single ledger mapping terms to an optional leader:
+
+\begin{mdframed}
+\begin{lstlisting}
+type abs_world = {
+  leaders : map int (option node);
+}
+\end{lstlisting}
+\end{mdframed}
+
+The only allowable action in this abstract world is the \texttt{elect} transition. It dictates that a leader can be assigned to a term $t$ only if no leader has been assigned to $t$ yet, or if the leader being assigned is the exact same leader already recorded for that term. By definition, this abstract machine is trivially safe and can never violate leader uniqueness.
+
+\subsection{The Concrete World ($worldC$) and the Refinement Map}
+Our concrete world (\texttt{worldC}) is the asynchronous Raft model developed in the previous section, containing message queues (\texttt{net\_req\_vote}), terms, and node roles. To bridge these two worlds, we augmented the concrete state with a history variable, \texttt{elected\_leader}, which acts as a running ledger of every successful election in the concrete network.
+
+We then defined the refinement mapping function, \texttt{refn}, which extracts the abstract state from any given concrete state:
+
+\begin{mdframed}
+\begin{lstlisting}
+let ghost function refn (w : world) : abs_world =
+  { leaders = w.elected_leader }
+\end{lstlisting}
+\end{mdframed}
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}[
+        scale=0.9,
+        concrete/.style={rectangle, rounded corners, draw=blue!60, fill=blue!5, thick, minimum width=4cm, minimum height=2cm, align=center},
+        abstract/.style={rectangle, rounded corners, draw=green!60!black, fill=green!5, thick, minimum width=3cm, minimum height=1.5cm, align=center},
+        arrow/.style={-Stealth, very thick, draw=gray!80, dashed}
+    ]
+        \node[concrete] (c) {\textbf{Concrete World ($worldC$)} \\ \small \texttt{cur\_term}, \texttt{role}, \texttt{votes} \\ \small \texttt{net\_vote\_granted} \\ \small \texttt{elected\_leader}};
+        \node[abstract, right=3cm of c] (a) {\textbf{Abstract World ($worldA$)} \\ \small \texttt{leaders}};
+        
+        \path[arrow] (c) edge node[above, text=black, font=\small] {\texttt{refn(w)}} (a);
+    \end{tikzpicture}
+    \caption{The refinement map extracts the abstract ledger from the complex asynchronous state of the physical network.}
+    \label{fig:refinement_map}
+\end{figure}
+
+\subsection{Proving Step Equivalence and Stuttering}
+The core theorem of refinement requires proving that every valid step in the concrete world (\texttt{stepC}) results in one of two outcomes in the abstract world:
+\begin{enumerate}
+    \item \textbf{A Valid Abstract Step (\texttt{stepA}):} The concrete network successfully elected a new leader, which maps directly to the \texttt{elect} transition in the abstract ledger.
+    \item \textbf{Stuttering (\texttt{refn w1 = refn w2}):} The concrete network performed internal protocol work (e.g., a timeout, sending a request, or receiving a vote) that did not result in a new leader. To the abstract ledger, the state appears completely unchanged.
+\end{enumerate}
+
+The most complex proof obligation arises during the \texttt{becomeLeader} transition. If a candidate $i$ gathers a quorum and transitions to the leader role, the solver must prove that this action does not overwrite a different leader already established in that term. 
+
+To prove this, we utilized the system invariants (\texttt{invC}) alongside the Pigeonhole Principle. The \texttt{becomeLeader} proof script uses a \texttt{match} statement to check if a leader $j$ already exists in the history ledger for the current term $t$. If $j$ exists, the script asserts that both $i$ and $j$ must hold valid, overlapping quorums. Because the nodes in the overlap can only cast one vote per term (\texttt{inv\_vote\_once}), the solver deduces that $i$ must equal $j$. Therefore, the transition is categorized as a safe \textit{stuttering} step. If no leader exists, it is categorized as a valid \texttt{stepA}.
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}[
+        node distance=2cm and 3cm,
+        state/.style={circle, draw=black, thick, minimum size=10mm},
+        arrow/.style={-Stealth, thick, draw=black},
+        map/.style={-Stealth, thick, dashed, draw=gray}
+    ]
+        % Concrete steps
+        \node[state, fill=blue!10] (c1) {$C_1$};
+        \node[state, fill=blue!10, right=of c1] (c2) {$C_2$};
+        \node[state, fill=blue!10, right=of c2] (c3) {$C_3$};
+        
+        % Abstract steps
+        \node[state, fill=green!10, below=2cm of c1] (a1) {$A_1$};
+        \node[state, fill=green!10, below=2cm of c3] (a2) {$A_2$};
+        
+        % Concrete transitions
+        \path[arrow] (c1) edge node[above, font=\small] {\texttt{requestVote}} (c2);
+        \path[arrow] (c2) edge node[above, font=\small] {\texttt{becomeLeader}} (c3);
+        
+        % Abstract transitions
+        \path[arrow] (a1) edge node[below, font=\small] {\texttt{stepA (elect)}} (a2);
+        
+        % Refinement mapping
+        \path[map] (c1) edge node[left, font=\small] {\texttt{refn}} (a1);
+        \path[map] (c2) edge node[right, font=\small] {\texttt{refn}} (a1);
+        \path[map] (c3) edge node[left, font=\small] {\texttt{refn}} (a2);
+        
+        % Stuttering brace
+        \draw[decorate,decoration={brace,amplitude=5pt,mirror},thick,gray]
+            (c1.south east) ++(0,-0.2) -- ++(1.8,0) node[midway,below=5pt,font=\small] {Stuttering};
+            
+    \end{tikzpicture}
+    \caption{A sequence of concrete network steps. Sending a vote request does not alter the abstract state (stuttering). Gathering a quorum and becoming a leader corresponds to a valid abstract step.}
+    \label{fig:stuttering}
+\end{figure}
+
+\subsection{Conclusion of Refinement}
+By successfully proving that every concrete step is either a stutter or a valid abstract step, we instantiated the \texttt{Inductiveness} clone for Refinement. This established the ultimate theorem of our project: \textbf{Reachability}. We mechanically verified that any state reachable by the complex, asynchronous Raft network corresponds to a valid, trivially safe state in the abstract election ledger. This formally guarantees that the implementation of Raft is as safe as the abstract mathematical concept of consensus itself.
+
+\subsection{Model Comparison Summary}
+
+\subsection{Model Comparison Summary}
+Throughout this project, our verification strategy evolved to balance network realism with the capabilities of automated SMT solvers. Table~\ref{tab:model_comparison} summarizes the three distinct modeling paradigms explored during our research.
+
+\begin{table}[H]
+    \centering
+    \renewcommand{\arraystretch}{1.4}
+    \resizebox{\textwidth}{!}{
+    \begin{tabular}{|p{3.5cm}|p{4cm}|p{4.5cm}|p{4cm}|}
+        \hline
+        \textbf{Model} & \textbf{Network Representation} & \textbf{Key Features} & \textbf{Properties Proved} \\
+        \hline
+        \textbf{1. Shared-Memory Abstraction} & None (Instantaneous telepathic updates) & Ghost Maps, Abstract Quorums, Volatile Memory & Vote Uniqueness, Term Monotonicity, Leader Uniqueness \\
+        \hline
+        \textbf{2. Asynchronous Message-Passing} & Explicit FIFO Queues (\texttt{list msg}) & Realistic message passing, Head-of-Line blocking, SMT timeouts & Vote Uniqueness, Leader Uniqueness \\
+        \hline
+        \textbf{3. Abstract Ledger (Refinement)} & Mapped from Concrete Asynchronous State & State Refinement, Forward Simulation, Stuttering steps & Reachability, Strict equivalence to safe consensus \\
+        \hline
+    \end{tabular}
+    }
+    \caption{Comparison of the three verification models developed in this project, highlighting the trade-offs between network realism and prover efficiency.}
+    \label{tab:model_comparison}
+\end{table}
 \chapter{Conclusion and Future Work}
 \section{Conclusion}
 

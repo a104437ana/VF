@@ -126,8 +126,7 @@ module Raft
         w.votes[(v, c1, t)] -> w.votes[(v, c2, t)] ->
           c1 = c2
 
-  (* Inv-5  Leader quorum: a Leader's saved ghost quorum voted for it.
-            By using w.ldr_quorum, we eliminate the `exists` entirely! *)
+  (* Inv-5  Leader quorum: a Leader's saved ghost quorum voted for it *)
   predicate inv_leader_quorum (w : world) =
     forall ldr : node. valid_node ldr ->
       w.role[ldr] = Leader ->
@@ -279,10 +278,7 @@ module Raft
     assert { i = j }
 
 (* E. End-to-End Election Safety 
-        At most one Leader can be elected per term. 
-        Because we DO NOT give it `inv w` for free, the prover is FORCED 
-        to use the `reachable_inv` lemma from your Inductiveness clone 
-        to bridge the gap between `reachable` and `inv`. *)
+        At most one Leader can be elected per term)
   goal election_safety :
     forall w: world. reachable w ->
     forall i j: node.
