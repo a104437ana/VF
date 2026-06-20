@@ -1,5 +1,7 @@
 \documentclass[a4paper,12pt]{report}
 \usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{float}
 \begin{document}
 
 \title{\textbf{Raft Consensus Algorithm}
@@ -16,7 +18,69 @@
 
 %podem mudar o nome dos chapters q nsei bem como por
 \chapter{The Raft Consensus Algorithm}
+\section{Introduction}
+``Raft is a consensus algorithm that is
+designed to be easy to understand. It's
+equivalent to Paxos in fault-tolerance
+and performance.``\cite{raft}
+The Raft consensus algorithm was proposed
+by Diego Ongaro and John Ousterhout in their
+2014 paper \textit{In Search of an Understandable
+Consensus
+Algorithm}. Raft was introduced to be
+easier to understand and
+implement than Paxos. A user study with 43 students
+at two universities shows that Raft is significantly easier
+to understand than Paxos: after learning both algorithms,
+33 of these students were able to answer questions about
+Raft better than questions about Paxos.\cite{ongaro2014raft}
 
+Raft has an official website (\url{https://raft.github.io/}) where users can
+access the original paper as well as an interactive
+visualization (RaftScope) that allows users to observe
+a Raft cluster running directly in the browser.
+The website also provides additional resources,
+including publications, conference talks, educational
+material, and links to several Raft implementations
+in different programming languages. The website also
+features the official Raft mascot, which has become a
+recognizable symbol of the algorithm and its community.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.3\textwidth]{figures/raft.png}
+    \caption{Raft mascot.}
+\end{figure}
+
+The name Raft was chosen by the authors to evoke concepts
+such as reliability, replication, redundancy, and fault
+tolerance. According to Diego Ongaro, the name was also
+inspired by the idea of logs and, humorously, by the
+desire to "escape the island of Paxos". Although not
+part of the official explanation, the name Raft
+can also be viewed as a fitting metaphor for the
+algorithm itself. A raft is composed of multiple
+wooden pieces working together to remain stable
+in turbulent waters; similarly, Raft relies on
+a collection of cooperating nodes to preserve
+consistency and fault tolerance in an unstable
+distributed system subject to failures and network
+disruptions.
+
+Raft is widely used as a core consensus mechanism
+in modern distributed systems where fault tolerance
+and strong consistency are required. It is commonly
+employed in systems such as etcd, which serves as the
+coordination backbone of Kubernetes for distributed
+configuration and cluster state management, and Consul,
+which provides service discovery and service mesh
+capabilities in cloud environments. In addition,
+distributed databases such as CockroachDB use Raft
+to replicate and synchronize data across nodes, ensuring
+consistency across geographically distributed clusters.
+In streaming systems such as Apache Kafka, newer
+architectures such as KRaft (Kafka Raft metadata mode)
+use a Raft-inspired consensus protocol for cluster
+metadata management and coordination.
 \clearpage
 \addcontentsline{toc}{chapter}{Bibliography}
 \begin{thebibliography}{9}
