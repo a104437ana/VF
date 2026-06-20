@@ -497,6 +497,39 @@ predicate — defined as a plain predicate — from its ghost
 wrapper, which makes it available for use in specifications
 and proofs without affecting extraction.
 
+\begin{mdframed}
+\begin{lstlisting}
+...
+inductive stepind world world =
+    | timeout_step : forall w :world, i :node.
+        timeout_enbld w i
+        -> stepind w (timeout w i)
+    | request_vote_step : forall w :world,
+        i :node, j :node.
+        requestVote_enbld w i j
+        -> stepind w (requestVote w i j)
+    | become_leader_step : forall w :world, i :node.
+        becomeLeader_enbld w i
+        -> stepind w (becomeLeader w i)
+    | handle_request_vote_request_step :
+        forall w :world, i :node, j :node.
+        handleRequestVoteRequest_enbld w i j ->
+        stepind w (handleRequestVoteRequest w i j)
+    | handle_request_vote_response_step :
+        forall w :world, i :node, j :node.
+        handleRequestVoteResponse_enbld w i j ->
+        stepind w (handleRequestVoteResponse w i j)
+
+    let ghost predicate step (w1:world) (w2:world)
+        = stepind w1 w2
+\end{lstlisting}
+\end{mdframed}
+
+The transition system is defined by five actions, each guarded by an enabledness predicate and specified as a ghost function whose postcondition requires that the invariant be preserved.
+timeout models a follower or candidate starting a new election: it increments the node's current term, transitions it to the candidate state, and clears its voting records for the new term. requestVote allows a candidate to send a RequestVoteRequest message to another node, appending it to that node's inbox without modifying any other state. becomeLeader transitions a candidate to leader once it holds a quorum of votes for its current term.
+Message handling is split into two actions. handleRequestVoteRequest consumes the head of a node's inbox and decides whether to grant the vote: a vote is granted if the node has not yet voted in the current term, or has already voted for the same candidate, and the message's term matches the current term. The response is appended to the sender's inbox and the voting record is updated accordingly. handleRequestVoteResponse consumes a vote response and, if the vote was granted, prepends the sender to the receiver's votesGranted list for that term. The auxiliary lemma fun\_tail\_mem is introduced to assist the prover in reasoning about membership in updated message lists.
+Finally, the transition relation step is defined inductively as the union of all five actions, and the stepind type makes each transition constructor explicit, which allows inductive proofs over execution traces.
+
 \chapter{Conclusion and Future Work}
 \section{Conclusion}
 
