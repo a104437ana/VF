@@ -222,6 +222,65 @@ immediately updates its term and falls back to the follower
 state, ensuring that the cluster always converges toward having
 at most one active leader per term.
 
+\section{Properties of the Leader Election Protocol}
+Having described how the leader election protocol operates in
+practice, we now state and justify the key properties that this
+protocol guarantees. Properties of distributed algorithms are
+typically classified into two categories. \textit{Safety}
+properties state that something bad will never happen; they must
+hold at all times, regardless of timing or the order in which
+messages are delivered. \textit{Liveness} properties, in
+contrast, state that if something happens, then something good
+will eventually happen; they depend on certain timing assumptions
+in order to guarantee progress. The first three properties below
+are safety properties, while the fourth is a liveness property.
+
+\paragraph{Vote uniqueness.}
+Each server votes for at most one candidate per term. This
+follows directly from the \texttt{RequestVote} receiver
+implementation: a server only grants its vote if its
+\texttt{votedFor} field is either null or already set to the
+requesting candidate's identifier for the current term. Once a
+server casts a vote in a given term, \texttt{votedFor} is
+persisted to stable storage, so the server cannot grant a second,
+conflicting vote in that same term, even if it crashes and
+restarts.
+
+\paragraph{Term monotonicity.}
+For every server, \texttt{currentTerm} never decreases over time.
+A server only updates its \texttt{currentTerm} in two situations:
+when it starts a new election, in which case it increments its
+own term by one, or when it receives an RPC carrying a term
+higher than its own, in which case it adopts that larger value.
+Since both operations can only increase the term, and updates are
+persisted before the server responds to any RPC, the sequence of
+term values observed by any server is strictly non-decreasing.
+
+\paragraph{Leader uniqueness.}
+For any given term, at most one server can become leader. A
+candidate only becomes leader after receiving votes from a
+majority of the servers in the cluster for that specific term.
+Since each server casts at most one vote per term (vote
+uniqueness), two disjoint majorities cannot both form within the
+same term -- any two majorities of a cluster necessarily overlap
+in at least one server, and that server can have voted for only
+one of the two candidates. Therefore, it is impossible for two
+different candidates to simultaneously gather a majority in the
+same term, which guarantees that at most one leader can be
+elected per term.
+
+\paragraph{Availability under minority failures.}
+The protocol remains able to elect a leader, and therefore to
+make progress, as long as a majority of the servers in the
+cluster are operational and able to communicate with each other.
+Equivalently, the cluster can tolerate the failure of up to
+$\lfloor (n-1)/2 \rfloor$ servers out of $n$, since a candidate
+still requires votes from only a majority, not from every server,
+in order to be elected. If half or more of the servers become
+unavailable, no candidate can reach the necessary majority, and
+the cluster correctly becomes unable to elect a leader or commit
+new entries, rather than risking an inconsistent decision.
+
 \chapter{Modeling and Properties Verification in Why3}
 
 \chapter{Conclusion and Future Work}
