@@ -16,7 +16,6 @@
 \tableofcontents
 \newpage
 
-%podem mudar o nome dos chapters q nsei bem como por
 \chapter{The Raft Consensus Algorithm}
 \section{Introduction}
 ``Raft is a consensus algorithm that is
@@ -81,6 +80,146 @@ In streaming systems such as Apache Kafka, newer
 architectures such as KRaft (Kafka Raft metadata mode)
 use a Raft-inspired consensus protocol for cluster
 metadata management and coordination.
+
+\section{Raft Leader Election Protocol}
+In this project, we focus specifically on the
+leader election component of the Raft consensus
+algorithm. Leader election is a fundamental mechanism
+that ensures coordination among nodes by selecting a
+single leader responsible for managing log replication
+and maintaining system consistency. By isolating this
+aspect, we aim to better understand how Raft achieves
+fault tolerance and simplifies consensus in distributed
+systems.
+
+Throughout this report, the terms \textit{server} and
+\textit{node} are used interchangeably to refer to an
+individual participant in the Raft cluster. We follow
+the original paper's terminology (\textit{server}) in
+more formal or algorithm-specific discussions, while
+\textit{node} may appear in more general contexts, such
+as when referring to real-world distributed systems.
+
+Having established this terminology, we now proceed to
+explain in detail the Raft leader election protocol.
+
+\subsection{Server States}
+At any given moment, a Raft server operates in one of three
+mutually exclusive states: \textit{follower}, \textit{candidate},
+or \textit{leader}. Figure~\ref{fig:states} illustrates these
+three states and the events that trigger transitions between
+them. Under normal operation, a cluster contains exactly one
+leader, while every other server remains a follower; the
+candidate state exists only transiently, while an election is
+being held.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figures/states.png}
+    \caption{State diagram of a Raft server, showing the
+    transitions between the Follower, Candidate, and Leader
+    states.}
+    \label{fig:states}
+\end{figure}
+
+As shown in Figure~\ref{fig:states}, every server begins its
+life in the follower state, as indicated by the ``starts up''
+arrow leading directly into the \textit{Follower} bubble.
+Followers are entirely passive: they never initiate
+communication on their own, and they limit themselves to
+responding to remote procedure calls (RPCs) issued by candidates
+or by the current leader. A follower remains in this state for
+as long as it keeps receiving valid messages from a legitimate
+leader or grants its vote to a candidate. The arrow labelled
+``times out, starts election'' captures the only way a follower
+leaves this state: if too much time elapses without hearing from
+a leader, the server concludes that the leader may have failed
+and transitions into the candidate state to attempt to become
+the new leader itself.
+
+\subsection{Election Timeouts and the Transition to Candidate}
+The mechanism that drives this transition is the
+\textit{election timeout}, a randomly chosen interval (typically
+in the order of 150--300 ms) that each server resets every time
+it receives a \textit{heartbeat} -- a periodic message sent by
+the current leader to signal that it is still active -- or
+grants a vote to a candidate. If the timeout expires before any
+such message arrives, the server assumes that there is currently
+no functioning leader and converts itself into a candidate.
+Choosing this timeout randomly, rather than using a fixed value
+for every server, is essential: if all servers used identical
+timeouts, they would all become candidates simultaneously
+whenever the leader failed, and the resulting votes would almost
+certainly split evenly among them, preventing any one server
+from reaching a majority. By staggering the timeouts, Raft makes
+it overwhelmingly likely that a single server times out first,
+starts its election, and secures the necessary votes before any
+other server even notices the leader's absence.
+
+\subsection{The Candidate State and the Election Process}
+Upon transitioning to candidate, as shown by the self-loop
+labelled ``times out, new election'' on the \textit{Candidate}
+node in Figure~\ref{fig:states}, a server performs a fixed
+sequence of actions to begin a new election. It increments its
+local \texttt{currentTerm} counter, marking the start of a new
+logical period in the cluster's history; it votes for itself;
+it resets its own election timer; and it issues
+\texttt{RequestVote} RPCs in parallel to every other server in
+the cluster. Each of these RPCs carries the candidate's term, its
+identifier, and information about how up to date its log is, so
+that the receiving servers can decide whether the candidate is
+eligible to become leader.
+
+From this point, a candidate remains in this state until one of
+three outcomes occurs, each of which corresponds to one of the
+outgoing arrows from the \textit{Candidate} node in
+Figure~\ref{fig:states}. The first and most desirable outcome is
+that the candidate ``receives votes from a majority of
+servers''; in this case it immediately becomes leader, since
+Raft guarantees that no two candidates can simultaneously obtain
+a majority for the same term. The second possible outcome occurs
+when the candidate, while still waiting for vote replies,
+receives an \texttt{AppendEntries} RPC from another server
+claiming to be the leader. If the term carried by that message is
+at least as large as the candidate's own term, the candidate
+recognises the sender as a legitimate leader and reverts to the
+follower state. The third outcome is the self-loop already
+mentioned: if a period of time passes with no candidate
+obtaining a majority -- typically the result of a split vote
+among several simultaneous candidates -- the candidate simply
+times out again, increments its term once more, and starts a
+new round of elections.
+
+\subsection{Maintaining Authority Through Heartbeats}
+Once a candidate is elected, it transitions into the
+\textit{Leader} state, completing the arrow on the right-hand
+side of Figure~\ref{fig:states}. Immediately upon election, the
+new leader sends empty \texttt{AppendEntries} RPCs -- referred to
+as \textit{heartbeats} -- to every other server in the cluster.
+These heartbeats serve two essential purposes: they announce the
+new leader's authority to the rest of the cluster, and, more
+importantly, they reset the election timers of all followers,
+preventing them from concluding that the leader has failed. The
+leader continues to issue these heartbeats periodically, at
+intervals well below the election timeout, for as long as it
+remains in power; this is what keeps the cluster in its normal,
+stable operating mode, with a single uncontested leader.
+
+The two remaining arrows in Figure~\ref{fig:states} describe how
+this stability can be broken. A leader may eventually
+``discover a server with a higher term'', for instance after
+being partitioned from the rest of the cluster while another
+leader was elected in its absence; upon detecting this higher
+term, it immediately steps down and reverts to the follower
+state. Likewise, a candidate may ``discover the current leader
+or a new term'' during its own election attempt, in which case it
+abandons its candidacy and also becomes a follower. Both
+mechanisms rely on the same underlying principle: the term
+number acts as a logical clock that is exchanged on every RPC,
+and any server that observes a term higher than its own
+immediately updates its term and falls back to the follower
+state, ensuring that the cluster always converges toward having
+at most one active leader per term.
 \clearpage
 \addcontentsline{toc}{chapter}{Bibliography}
 \begin{thebibliography}{9}
