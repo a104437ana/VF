@@ -677,6 +677,111 @@ The transition system is defined by five actions, each guarded by an enabledness
 \end{itemize}
 Finally, the \texttt{stepind} inductive predicate makes each transition constructor explicit. It is then used in conjunction with the \texttt{inductiveness.mlw} module to define an inductive transition relation, thereby enabling inductive proofs over execution traces.
 
+\subsubsection{Theorems and Safety Properties}
+
+With these invariants in place, we successfully proved the
+overarching safety goal of the leader election protocol:
+\textbf{Leader Uniqueness}. The property states that no two distinct
+nodes can simultaneously be leaders in the same term.
+
+\begin{mdframed}
+\begin{lstlisting}
+predicate leaderUnique (w:world) =
+    forall i j : node, t : int.
+        validNode i ->
+        validNode j ->
+        validTerm t ->
+        w.state[i] = Leader ->
+        w.state[j] = Leader ->
+        w.currentTerm[i] = t ->
+        w.currentTerm[j] = t ->
+        i = j
+\end{lstlisting}
+\end{mdframed}
+
+The proof of \texttt{leaderUnique} is not obtained directly from the
+invariants. Instead, two auxiliary lemmas were introduced to guide the
+automated provers towards the intended argument.
+
+The first lemma establishes that any node in the leader state must have
+obtained a quorum of votes in its current term. Consequently, if two
+nodes $i$ and $j$ are both leaders in term $t$, then each must possess
+a majority of votes:
+
+\begin{mdframed}
+\begin{lstlisting}
+lemma twoLeaders_haveMajorities :
+    forall w : world, i j : node, t : int.
+        inv w ->
+        validNode i ->
+        validNode j ->
+        validTerm t ->
+        w.state[i] = Leader ->
+        w.state[j] = Leader ->
+        w.currentTerm[i] = t ->
+        w.currentTerm[j] = t ->
+        inQuorum w.votesGranted[i, t] /\ inQuorum w.votesGranted[j, t]
+\end{lstlisting}
+\end{mdframed}
+
+This result follows directly from the invariant
+\texttt{leaderQuorum}. It allows the prover to reason explicitly about
+the voting majorities associated with the two leaders.
+
+The second lemma combines the previous result with the quorum
+intersection axiom. Since both leaders possess quorums in the same
+term, and any two quorums must intersect, there must exist at least one
+node that belongs to both voting majorities. Using the invariant
+\texttt{voteGrantedToFor}, this intersection can be translated into the
+existence of a voter that has voted for both candidates:
+
+\begin{mdframed}
+\begin{lstlisting}
+lemma twoLeaders_commonVoter :
+    forall w : world, i j : node, t : int.
+        inv w ->
+        validNode i ->
+        validNode j ->
+        validTerm t ->
+        w.state[i] = Leader ->
+        w.state[j] = Leader ->
+        w.currentTerm[i] = t ->
+        w.currentTerm[j] = t ->
+        exists x : node. validNode x
+            /\ mem i w.votedFor[x, t]
+            /\ mem j w.votedFor[x, t]
+\end{lstlisting}
+\end{mdframed}
+
+Conceptually, this corresponds to the classical pigeonhole-style
+argument used in Raft's safety proof: two distinct leaders in the same
+term would require two distinct majorities of votes. Because majorities
+cannot be disjoint, at least one voter must belong to both majorities
+and therefore must have voted for both candidates in that term.
+
+At this point, the invariant \texttt{voteUnique} yields a contradiction.
+The invariant guarantees that a node can vote for at most one candidate
+per term, making it impossible for the common voter identified by
+\texttt{twoLeaders\_commonVoter} to have voted for both leaders.
+Therefore, the assumption that two distinct leaders exist in the same
+term is inconsistent with the system invariants.
+
+Using these two lemmas, the automated provers are able to establish the
+final theorem:
+
+\begin{mdframed}
+\begin{lstlisting}
+goal uniqueLeader :
+    forall w : world.
+        reachable w -> leaderUnique w
+\end{lstlisting}
+\end{mdframed}
+
+The theorem states that every reachable state of the system satisfies
+\texttt{leaderUnique}. Hence, throughout all executions of the model,
+there can be at most one leader in any given term, which is the central
+safety guarantee of Raft's leader election protocol.
+
 \subsection{Approach 3: Abstract Ledger}
 While this second approach successfully brings the model closer to the asynchronous reality of distributed networks by introducing explicit message queues, it presents significant verification challenges compared to the shared-memory abstraction.
 
