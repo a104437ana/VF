@@ -327,6 +327,20 @@ This shared server would therefore have had to vote for both candidates in the e
     \label{fig:quorum}
 \end{figure}
 
+Besides the safety properties discussed previously, Raft also relies on liveness properties to guarantee progress of the system:
+
+\paragraph{Availability under minority failures.}
+The protocol remains able to elect a leader, and therefore to
+make progress, as long as a majority of the servers in the
+cluster are operational and able to communicate with each other.
+Equivalently, the cluster can tolerate the failure of up to
+$\lfloor (n-1)/2 \rfloor$ servers out of $n$, since a candidate
+still requires votes from only a majority, not from every server,
+in order to be elected. If half or more of the servers become
+unavailable, no candidate can reach the necessary majority, and
+the cluster correctly becomes unable to elect a leader or commit
+new entries, rather than risking an inconsistent decision.
+
 \chapter{Modeling and Verifying Raft in Why3}
 \section{Goals and Approach}
 Beyond understanding the Raft consensus algorithm, which was the
@@ -786,7 +800,8 @@ Another promising direction is to exploit Why3's code extraction capabilities to
 
 The message-queue-based communication model could also be further developed to capture more realistic network behavior, including message loss, duplication, and reordering. Verifying the protocol under these conditions would provide additional confidence in its robustness when deployed in real-world distributed systems.
 
-Finally, future work could address liveness properties, such as the guarantee that a leader is eventually elected under appropriate timing assumptions. Proving such properties would require reasoning about fairness, progress, and temporal aspects of system execution, extending the verification effort beyond safety alone.
+Finally, future work could address liveness properties, such as the guarantee that a leader is eventually elected as long as a majority of the servers in the
+cluster are operational and able to communicate with each other. Proving such properties would require reasoning about fairness, progress, and temporal aspects of system execution, extending the verification effort beyond safety alone.
 
 \clearpage
 \addcontentsline{toc}{chapter}{Bibliography}
