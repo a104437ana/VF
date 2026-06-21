@@ -14,9 +14,9 @@
 \lstset{
     basicstyle=\ttfamily\small, % Uses the typewriter font family (Inconsolata)
     breaklines=true,            % Automatically wrap long lines
-    showstringspaces=false      % Prevents annoying visible spaces in strings
-    aboveskip=-1.5\baselineskip,  % Aggressively pulls the code block UP 
-    belowskip=-0.0\baselineskip,  % Pulls the text below the code UP
+    showstringspaces=false,     % Prevents annoying visible spaces in strings (FIXED COMMA)
+    aboveskip=0.0\baselineskip,  % Aggressively pulls the code block UP 
+    belowskip=0.0\baselineskip,  % Pulls the text below the code UP
 }
 
 \begin{document}
@@ -38,15 +38,13 @@
 ``Raft is a consensus algorithm that is
 designed to be easy to understand. It's
 equivalent to Paxos in fault-tolerance
-and performance.``\cite{raft}
+and performance.''~\cite{raft}
 The Raft consensus algorithm was proposed
 by Diego Ongaro and John Ousterhout in their
 2014 paper \textit{In Search of an Understandable
-Consensus
-Algorithm}. Raft was introduced to be
-easier to understand and
-implement than Paxos. A user study with 43 students
-at two universities shows that Raft is significantly easier
+Consensus Algorithm}. Raft was introduced to be
+easier to understand and implement than Paxos. A user study with 43 students
+at two universities showed that Raft is significantly easier
 to understand than Paxos: after learning both algorithms,
 33 of these students were able to answer questions about
 Raft better than questions about Paxos.\cite{ongaro2014raft}
@@ -70,7 +68,7 @@ a Raft cluster running directly in the browser.
 The website also provides additional resources,
 including publications, conference talks, educational
 material, and links to several Raft implementations
-in different programming languages. The website also
+in different programming languages. Furthermore, the website 
 features the official Raft mascot (Figure~\ref{fig:mascot}), which has become a
 recognizable symbol of the algorithm and its community.
 \begin{figure}[H]
@@ -84,7 +82,7 @@ The name Raft was chosen by the authors to evoke concepts
 such as reliability, replication, redundancy, and fault
 tolerance. According to Diego Ongaro, the name was also
 inspired by the idea of logs and, humorously, by the
-desire to "escape the island of Paxos". Although not
+desire to ``escape the island of Paxos''. Although not
 part of the official explanation, the name Raft
 can also be viewed as a fitting metaphor for the
 algorithm itself. A raft is composed of multiple
@@ -131,7 +129,7 @@ more formal or algorithm-specific discussions, while
 as when referring to real-world distributed systems.
 
 Having established this terminology, we now proceed to
-explain in detail the Raft leader election protocol.
+explain the Raft leader election protocol in detail.
 
 \subsection{Server States}
 At any given moment, a Raft server operates in one of three
@@ -140,7 +138,7 @@ or \textit{leader}. Figure~\ref{fig:states} illustrates these
 three states and the events that trigger transitions between
 them. Under normal operation, a cluster contains exactly one
 leader, while every other server remains a follower; the
-candidate state exists only transiently, while an election is
+candidate state exists only transiently while an election is
 being held.
 
 \begin{figure}[H]
@@ -153,10 +151,10 @@ being held.
 \end{figure}
 
 As shown in Figure~\ref{fig:states}, every server begins its
-life in the follower state, as indicated by the ``starts up''
+lifecycle in the follower state, as indicated by the ``starts up''
 arrow leading directly into the \textit{Follower} bubble.
 Followers are entirely passive: they never initiate
-communication on their own, and they limit themselves to
+communication on their own, instead limiting themselves to
 responding to remote procedure calls (RPCs) issued by candidates
 or by the current leader. A follower remains in this state for
 as long as it keeps receiving valid messages from a legitimate
@@ -168,9 +166,9 @@ and transitions into the candidate state to attempt to become
 the new leader itself.
 
 \subsection{Follower State Lifecycle}
-A server in the follower state can transition to the candidate state in the way depicted by labelled in Figure~\ref{fig:states}:
+A server in the follower state can transition to the candidate state under the condition depicted by the corresponding arrow in Figure~\ref{fig:states}:
 \begin{itemize}
-    \item \textbf{Times out, starts election}: If a follower does not receive one of two messages:
+    \item \textbf{Times out, starts election}: This occurs if a follower does not receive one of two messages:
 \begin{itemize}
     \item \textbf{Heartbeat}: A periodic message from the current leader.
     \item \textbf{RequestVote RPC}: A request for a vote from a candidate.
@@ -181,8 +179,8 @@ no functioning leader and converts itself into a candidate.
 \end{itemize}
 
 The \textit{election timeout} is a randomly chosen interval (typically
-in the order of 150--300 ms), which is preferred to a fixed value:
-if all servers used identical
+in the order of 150--300 ms), which is preferred to a fixed value. 
+If all servers used identical
 timeouts, they would all become candidates simultaneously
 whenever the leader failed, and the resulting votes would almost
 certainly split evenly among them, preventing any one server
@@ -193,32 +191,32 @@ other server even notices the leader's absence.
 
 
 \subsection{Candidate State Lifecycle}
-Upon transitioning to candidate, as shown by the self-loop
+Upon transitioning to the candidate state (or when a candidate times out and starts a new election, as shown by the self-loop
 labelled ``times out, new election'' on the \textit{Candidate}
-node in Figure~\ref{fig:states}, a server performs a fixed
-sequence of actions to begin a new election. It increments its
+node in Figure~\ref{fig:states}), a server performs a fixed
+sequence of actions. It increments its
 local \texttt{currentTerm} counter, marking the start of a new
 logical period in the cluster's history; it votes for itself;
 it resets its own election timer; and it issues
 \texttt{RequestVote} RPCs in parallel to every other server in
 the cluster. Each of these RPCs carries the candidate's term, its
-identifier, and information about how up to date its log is, so
+identifier, and information about how up-to-date its log is, so
 that the receiving servers can decide whether the candidate is
-eligible to become leader.
+eligible to become a leader.
 
-While in the candidate state, there are three possible outcomes, each of which corresponds to one of the
+While in the candidate state, there are three possible outcomes, each corresponding to one of the
 outgoing arrows from the \textit{Candidate} node in
 Figure~\ref{fig:states}:
 \begin{itemize}
-\item \textbf{Receives votes from a majority of servers}: In this case it immediately becomes leader, since
+\item \textbf{Receives votes from a majority of servers}: In this case, it immediately becomes the leader, since
 Raft guarantees that no two candidates can simultaneously obtain
 a majority for the same term. 
-\item \textbf{Discovers current leader or new term}: Occurs
+\item \textbf{Discovers current leader or new term}: This occurs
 when the candidate, while still waiting for vote replies,
 receives an \texttt{AppendEntries} RPC from another server
 claiming to be the leader. If the term carried by that message is
 at least as large as the candidate's own term, the candidate
-recognises the sender as a legitimate leader and reverts to the
+recognizes the sender as a legitimate leader and reverts to the
 follower state. 
 \item \textbf{Times out, new election}: If a period of time passes with no candidate
 obtaining a majority -- typically the result of a split vote
@@ -242,7 +240,7 @@ intervals well below the election timeout, for as long as it
 remains in power; this is what keeps the cluster in its normal,
 stable operating mode, with a single uncontested leader.
 
-A leader can become a follower in the following way depicted by the arrow labelled in Figure~\ref{fig:states}:
+A leader can become a follower under the condition depicted by the corresponding arrow in Figure~\ref{fig:states}:
 \begin{itemize}
 \item \textbf{Discovers server with higher term}: If the node was elected and then lost contact with the rest of the cluster,
 it is possible that another leader was elected in its absence; upon detecting this higher
@@ -252,7 +250,7 @@ state.
 
 \section{Properties of the Leader Election Protocol}
 
-\subsection{Quorum Intersection and the Pigeonhole Principle}
+\subsection{Pigeonhole Principle}
 \label{sec:pigeonhole_principle}
 
 A foundational requirement for safety in distributed consensus protocols is the guarantee that no two leaders can be elected in the same term. This relies fundamentally on a combinatorial rule known as the \textit{Pigeonhole Principle}: if you attempt to place $n+1$ items into $n$ containers, at least one container must hold multiple items. 
@@ -286,11 +284,10 @@ practice, we now state and justify the key properties that this
 protocol guarantees. Properties of distributed algorithms are
 typically classified into two categories: 
 \begin{itemize}
-\item \textbf{Safety Properties}:
- state that something bad will never happen; they must
+\item \textbf{Safety Properties}: State that something bad will never happen; they must
 hold at all times, regardless of timing or the order in which
 messages are delivered. 
-\item \textbf{Liveness Properties}: state in which something will eventually happen; they depend on certain timing assumptions
+\item \textbf{Liveness Properties}: State that something good will eventually happen; they depend on certain timing assumptions
 in order to guarantee progress.
 \end{itemize}
 
@@ -363,12 +360,12 @@ previous chapter~\cite{ongaro2014thesis}.
 
 \section{Modeling in Why3}
 
-In this project multiple approaches in modeling Raft were explored, each with its own trade-offs between modelling a realistic network message protocol and more simplified but also easier for the provers to solve.
+In this project, multiple approaches to modeling Raft were explored, each with its own trade-offs between modeling a realistic network message protocol and using a simplified abstraction that is easier for the provers to verify.
 Table~\ref{tab:model_comparison} summarizes the three distinct modeling paradigms explored during our research.
 
 \begin{table}[H]
     \centering
-    \renewcommand{\arraystretch}{4.0} % Adjusted slightly for better spacing with lists
+    \renewcommand{\arraystretch}{3.4}
     \resizebox{\textwidth}{!}{
     \begin{tabular}{|p{3.5cm}|p{4cm}|p{4.5cm}|p{4cm}|}
         \hline
@@ -488,12 +485,10 @@ When the interactive theorem prover encounters a hypothetical state branch conta
 
 \subsubsection{Theorems and Safety Properties}
 With these invariants in place, we successfully proved the overarching safety goal: \textbf{Leader Uniqueness} (\texttt{leader\_unique}). 
-
 To assist the automated SMT solvers (Alt-Ergo, CVC4, and Z3), we utilized a \texttt{let lemma} proof script. The script manually instantiated the quorums for two hypothetical leaders in the same term, prompting the solver to apply the \texttt{quorum\_overlap} axiom. Once the solver identified the shared voter, the \texttt{inv\_vote\_once} invariant triggered a logical contradiction, forcing the solver to deduce that the two hypothetical leaders must, in fact, be the exact same node ($i = j$).
 
 \subsubsection{Conclusion on the Shared-Memory Model}
 This first model was a theoretical success. By eliminating the complexities of physical message queues, we were able to formally deduce Term Monotonicity and Leader Uniqueness with high efficiency and no prover timeouts. 
-
 However, it was a practical compromise. By granting nodes the ability to instantly read and write to remote memories, the model abstracted away the core challenges of distributed systems: network delays, message reordering, and asynchronous processing. To verify Raft as it is actually implemented, we recognized the need to transition to a more realistic message-passing architecture.
 
 \subsubsection{Relationship to Paxos Verification}
@@ -542,10 +537,11 @@ A message is represented by the record \texttt{msg}, containing:
 \begin{mdframed}
 \begin{lstlisting}
 type world = {
-    inMsgs: map node (list msg);
+    currentTerm: map node int;
     state: map node node_state;
-    votedFor: map node (list node);
-    votesGranted: map node (list node);
+    votedFor: map (node, int) (list node);
+    votesGranted: map (node, int) (list node);
+    inMsgs: map node (list msg);
 }
 \end{lstlisting}
 \end{mdframed}
@@ -579,12 +575,13 @@ axiom nodeRepresentable :
     forall m: msg. validNode m.msrc
 \end{lstlisting}
 \end{mdframed}
+
 Auxiliary predicates \texttt{validNode} and \texttt{validTerm} constrain node
 identifiers and terms to their legal ranges. \texttt{inQuorum} is left
-abstract and axiomatized: inQuorum\_cons ensures quorums
-remain valid under extension, and quorum\_intersection guarantees
+abstract and axiomatized: \texttt{inQuorum\_cons} ensures quorums
+remain valid under extension, and \texttt{quorum\_intersection} guarantees
 that any two quorums share at least one valid node — the property
-upon which Raft's safety relies. The axiom nodeRepresentable
+upon which Raft's safety relies. The axiom \texttt{nodeRepresentable}
 enforces that message sources are always valid nodes.
 
 \pagebreak
@@ -609,7 +606,7 @@ The system invariant \texttt{inv} is a conjunction of six properties:
 \begin{itemize}
 \item \texttt{voteUnique} ensures that each node votes for at most one candidate per term. 
 \item \texttt{voteGrantedToFor} establishes the correspondence between votes received and votes cast: if node $v$ appears in node $i$'s granted votes for term $t$, then $i$ must appear in $v$'s voting record for that term. 
-\item \texttt{messagesConsistentWithVotes} requires that any \\ \texttt{RequestVoteResponse} message carrying a positive vote is backed by an actual entry in the recipient's voting record, keeping the message layer consistent with the vote state. 
+\item \texttt{messagesConsistentWithVotes} requires that any \texttt{RequestVoteResponse} message carrying a positive vote is backed by an actual entry in the recipient's voting record, keeping the message layer consistent with the vote state. 
 \item \texttt{messagesLECurrentTerm} enforces that messages in transit never carry a term exceeding the current term of their sender. 
 \item \texttt{voteLECurrentTerm} similarly ensures that votes are only recorded for terms that do not exceed the voter's current term. 
 \item \texttt{leaderQuorum} guarantees that any node in the leader state holds a quorum of votes for its current term, which, combined with \\ \texttt{quorum\_intersection}, is the key property ensuring at most one leader is elected per term.
@@ -659,15 +656,15 @@ inductive stepind world world =
 The transition system is defined by five actions, each guarded by an enabledness predicate and specified as a ghost function whose postcondition requires that the invariant be preserved:
 \begin{itemize}
     \item \texttt{timeout} models a follower or candidate starting a new election: it increments the node's current term, transitions it to the candidate state, and clears its voting records for the new term. 
-    \item \texttt{requestVote} allows a candidate to send a RequestVoteRequest message to another node, appending it to that node's inbox without modifying any other state. 
+    \item \texttt{requestVote} allows a candidate to send a \texttt{RequestVoteRequest} message to another node, appending it to that node's inbox without modifying any other state. 
     \item \texttt{becomeLeader} transitions a candidate to leader once it holds a quorum of votes for its current term.
     \item \texttt{handleRequestVoteRequest} consumes the head of a node's inbox and decides whether to grant the vote: a vote is granted if the node has not yet voted in the current term, or has already voted for the same candidate, and the message's term matches the current term. The response is appended to the sender's inbox and the voting record is updated accordingly. 
-    \item \texttt{handleRequestVoteResponse} consumes a vote response and, if the vote was granted, prepends the sender to the receiver's votesGranted list for that term. The auxiliary lemma fun\_tail\_mem is introduced to assist the prover in reasoning about membership in updated message lists.
+    \item \texttt{handleRequestVoteResponse} consumes a vote response and, if the vote was granted, prepends the sender to the receiver's \texttt{votesGranted} list for that term. The auxiliary lemma \texttt{fun\_tail\_mem} is introduced to assist the prover in reasoning about membership in updated message lists.
 \end{itemize}
-Finally, \texttt{stepind} inductive predicate makes each transition constructor explicit, and passed into the \texttt{inductiveness.mlw} module to define an inductive transition relation. In this way allowing inductive proofs over execution traces.
+Finally, the \texttt{stepind} inductive predicate makes each transition constructor explicit. It is then used in conjunction with the \texttt{inductiveness.mlw} module to define an inductive transition relation, thereby enabling inductive proofs over execution traces.
 
 \subsection{Approach 3: Abstract Ledger}
-While this second approach successfully brings the model closer to the asynchronous reality of distributed networks by introducing explicit message queues, it introduces significant verification challenges compared to the shared-memory abstraction.
+While this second approach successfully brings the model closer to the asynchronous reality of distributed networks by introducing explicit message queues, it presents significant verification challenges compared to the shared-memory abstraction.
 
 First, by modeling inboxes as \texttt{list msg} and processing them via the head of the list, the model inadvertently enforces strict FIFO (First-In, First-Out) channels. This eliminates true network chaos, such as message reordering. 
 
@@ -790,7 +787,6 @@ Another promising direction is to exploit Why3's code extraction capabilities to
 The message-queue-based communication model could also be further developed to capture more realistic network behavior, including message loss, duplication, and reordering. Verifying the protocol under these conditions would provide additional confidence in its robustness when deployed in real-world distributed systems.
 
 Finally, future work could address liveness properties, such as the guarantee that a leader is eventually elected under appropriate timing assumptions. Proving such properties would require reasoning about fairness, progress, and temporal aspects of system execution, extending the verification effort beyond safety alone.
-
 
 \clearpage
 \addcontentsline{toc}{chapter}{Bibliography}
